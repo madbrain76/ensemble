@@ -239,7 +239,7 @@ public sealed partial class Jobs
                 job.Destroy();
                 throw;
             }
-            job.Start(tool, sanitized, invalid);
+            job.Start(tool, sanitized, invalid, limits: selected);
             try
             {
                 // A restricted consumer may intentionally offer no wait tool.

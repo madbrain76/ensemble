@@ -764,8 +764,10 @@ function render(card) {
         }
     } else {
         savedScrollTop = pane.scrollTop;
-        const reading = pane.contains(document.activeElement) || [...cards.values()].some(
-            item => item.node.parentElement === pane && cardHasSelection(item));
+        // Chat focus is not scrollback intent: touching the transcript at the bottom
+        // must still follow output. Keep tool-control focus and text selection stable.
+        const reading = (artifact && pane.contains(document.activeElement)) || [...cards.values()].some(
+            item => pane.contains(item.node) && cardHasSelection(item));
         nearBottom = !reading && pane.scrollHeight - pane.scrollTop - pane.clientHeight < 90;
         if (card.node.parentElement !== container) {
             for (const batch of replayBatches.values()) batch.backfill.delete(card.node);
