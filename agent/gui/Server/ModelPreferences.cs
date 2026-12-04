@@ -36,6 +36,8 @@ public static partial class Gui
         foreach (var group in selection.ConfiguredChoices.GroupBy(value =>
             (value.Offering.VendorID, value.Model)))
         {
+            // A local selection names the machine to use, even with identical model names.
+            if (group.Any(choice => choice.RouteLabel is not null)) continue;
             var first = group.First();
             bool available = false;
             string funding = "unavailable; choose explicit funding";

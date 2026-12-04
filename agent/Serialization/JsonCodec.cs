@@ -453,8 +453,18 @@ public static partial class JsonCodec
             case EventKind.AgentResumed:
             case EventKind.AgentShutdown:
             case EventKind.TurnInterrupted:
+                o["reason"] = value.Reason;
+                break;
             case EventKind.TurnEnded:
                 o["reason"] = value.Reason;
+                if (value.Timing is { } timing)
+                {
+                    o["timing"] = new JsonObject
+                    {
+                        ["total_ms"] = timing.TotalMilliseconds, ["model_ms"] = timing.ModelMilliseconds,
+                        ["tool_ms"] = timing.ToolMilliseconds, ["tool_count"] = timing.ToolCount
+                    };
+                }
                 break;
             case EventKind.JobKilled:
                 o["job"] = new JsonObject
@@ -577,8 +587,12 @@ public static partial class JsonCodec
             case EventKind.AgentResumed:
             case EventKind.AgentShutdown:
             case EventKind.TurnInterrupted:
-            case EventKind.TurnEnded:
                 return new(kind, seq, time, reason: String(root, "reason"));
+            case EventKind.TurnEnded:
+                return new(kind, seq, time, reason: String(root, "reason"),
+                    timing: root.TryGetProperty("timing", out var timing) ? new TurnTiming(
+                        timing.GetProperty("total_ms").GetInt64(), timing.GetProperty("model_ms").GetInt64(),
+                        timing.GetProperty("tool_ms").GetInt64(), timing.GetProperty("tool_count").GetInt32()) : null);
             case EventKind.JobKilled:
                 var killed = root.GetProperty("job");
                 return new(kind, seq, time, reason: String(killed, "reason"), job: new JobInfo(

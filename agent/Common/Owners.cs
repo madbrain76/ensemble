@@ -15,10 +15,14 @@ public sealed partial class Ensemble
     private readonly object handleGate = new();
     private int nextJobHandle = 1;
     private readonly List<Agent> agents;
+    private readonly Dictionary<string, (int Limit, SemaphoreSlim Slots)> inferenceLimits =
+        new(StringComparer.OrdinalIgnoreCase);
     private bool destroyed;
 
     // Begin with no Agents; the supplied writer remains owned by the caller.
-    public partial Ensemble(TextWriter diagnostics, TextWriter? apiTrace = null, string? dataDirectory = null, bool agentDiagnostics = false);
+    public partial Ensemble(TextWriter diagnostics, TextWriter? apiTrace = null, string? dataDirectory = null,
+        bool agentDiagnostics = false, Uri? limitedInferenceEndpoint = null, int inferenceConcurrency = 0);
+    internal partial ValueTask<SemaphoreSlim?> AcquireInferenceSlotAsync(Uri endpoint, CancellationToken cancellation);
     // Explicit embedding/test attachment. Writers remain caller-owned;
     // attach before admitting work, or use StartDiagnostics for an owned file.
     public partial void AttachDiagnostics(TextWriter diagnostics, TextWriter? apiTrace = null);

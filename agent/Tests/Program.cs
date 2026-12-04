@@ -102,6 +102,7 @@ try
     }
     if (args.Length == 0 || args is ["--model-transport-tests"])
     {
+        await AsyncCase("Endpoint inference concurrency shares slots with independent tools and turn timing", MeterTests.InferenceConcurrencyAndTiming);
         await AsyncCase("Explicit provider stream errors remain safe and distinct", StreamingTests.ProviderErrors);
         await AsyncCase("Configured endpoint refuses inference redirects", MeterTests.ModelEndpointRedirects);
         await AsyncCase("Messages gateway and native authentication headers", MeterTests.MessagesAuthentication);
@@ -122,6 +123,7 @@ try
     if (args.Length == 0 || args is ["--global-settings-tests"])
     {
         await AsyncCase("Global credential bindings and vendor funding persistence", () => GlobalSettingsTests.Persistence(temp));
+        await AsyncCase("GUI local provider creation, editing and next-launch restoration", () => GlobalSettingsTests.LocalProviders(temp));
         CheckCase("Global settings absence and strict refusal", () => GlobalSettingsTests.Refusal(temp));
         if (args.Length != 0)
         {

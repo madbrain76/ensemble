@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
@@ -7,7 +8,7 @@ namespace Ensemble;
 public sealed partial class Recaller
 {
     internal partial async Task<RecallAttachment?> SelectAsync(IEnumerable<RecallHit> hits,
-        string query, Context context, RecallSettings settings, CancellationToken cancellation)
+        string query, Context context, RecallSettings settings, CancellationToken cancellation, Action<TimeSpan>? observeModelWait)
     {
         ArgumentNullException.ThrowIfNull(hits);
         ArgumentNullException.ThrowIfNull(query);
@@ -50,8 +51,17 @@ public sealed partial class Recaller
             deadline.CancelAfter(JudgeTimeout);
             try
             {
-                var response = await owner.Engine().JudgeRecallAsync(settings.JudgeModel,
-                    instructions, input, deadline.Token);
+                long started = Stopwatch.GetTimestamp();
+                ParsedResponse response;
+                try
+                {
+                    response = await owner.Engine().JudgeRecallAsync(settings.JudgeModel,
+                        instructions, input, deadline.Token);
+                }
+                finally
+                {
+                    observeModelWait?.Invoke(Stopwatch.GetElapsedTime(started));
+                }
                 // A complete tool-free response is required before interpreting
                 // even a well-formed array. Never dispatch any returned tool.
                 if (response.Events.Any(fact => fact.Kind is EventKind.ErrorOccurred or EventKind.ToolCalled)

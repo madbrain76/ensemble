@@ -20,6 +20,9 @@ let selectionPending = true;
 const collapsedAgents = new Set();
 let socket;
 let agentID = null; // Display identity changes only on admitted replay.
+const selectedAgentKey = `ensemble.selectedAgent.v1:${location.pathname}:${new URLSearchParams(location.search).get("agent_id") ?? ""}`;
+let selectedAgent = null;
+try { selectedAgent = sessionStorage.getItem(selectedAgentKey); } catch { /* Use the selection in this page. */ }
 let agentRows = []; // Bounded server tree projection, not a client Agent registry.
 // Sibling order is this browser's arrangement only: the parent relationship stays
 // the server's, and a drop anywhere but among its own siblings is refused.
@@ -717,7 +720,7 @@ function renderRecordedTiming(card) {
             card.node.append(stamp);
         }
         stamp.dateTime = card.recordedAt;
-        stamp.textContent = parsed.toLocaleTimeString();
+        stamp.textContent = parsed.toLocaleString();
         stamp.title = "Finalized fact recorded at " + card.recordedAt;
         stamp.setAttribute("aria-label", stamp.title);
     } else stamp?.remove();
@@ -1059,22 +1062,26 @@ function showUsage(frame) {
     const configured = frame.configured_models || [];
     const preferred = frame.preferred_models || [];
     const shown = new Set();
+    const coveredOfferings = new Set();
     let selected = frame.selected_model;
     const key = (vendor, model) => `${vendor.toLowerCase()}:${model}`;
     for (const model of preferred) {
         const id = "preference:" + JSON.stringify(model.preference);
         add(model.vendor, id, model.label + (model.selected && frame.selection_available === false ? " (unavailable)" : ""), model.enabled, null, model.preference);
-        if (model.enabled) shown.add(key(model.vendor, model.model || model.preference.model));
+        if (model.enabled) {
+            coveredOfferings.add(key(model.preference.vendor, model.preference.model));
+            shown.add(key(model.vendor, model.model || model.preference.model));
+        }
         if (model.selected) selected = id;
     }
     // Unresolved groups and hosts without funding defaults expose exact routes.
     // Never guess a protocol from a shared vendor/wire-model name.
     for (const model of configured) {
-        const identity = key(model.vendor, model.model);
-        if (shown.has(identity)) continue;
+        if (coveredOfferings.has(key(model.offering.vendor, model.model))) continue;
 
         const id = JSON.stringify(model.offering);
-        add(model.vendor, id, model.label, model.enabled, model.offering);
+        const label = model.route_label ? `${model.label} · ${model.route_label}` : model.label;
+        add(model.vendor, id, label, model.enabled, model.offering);
         const current = frame.selected_offering;
         if (current && ['vendor', 'endpoint', 'model'].every(field => current[field] === model.offering[field])) selected = id;
     }
@@ -1139,107 +1146,53 @@ function showAgents() {
     input.setAttribute("aria-label", `Message to ${name}`);
     renderAgentTree();
 }
-// Per-turn wall-clock split, measured in the page from the frames it already
-// receives: total from prompt to idle, model wait while the Agent is inflight,
-// tool wait while it is toolspending, and the remainder (queueing, local work,
-// pauses). The server keeps the durable record; this is the reading the operator
-// wants beside the answer, and it needs no new wire contract.
-const turn = { started: 0, ended: 0, model: 0, tools: 0, calls: 0,
-    segment: "", segmentStart: 0, active: false, running: false, progress: false };
+let latestTurnTiming = null;
 
 function seconds(value) {
     // One decimal below a minute, because that is where the difference between a
     // quick answer and a stalled one lives; minutes beyond it.
     if (value < 60000) return `${(value / 1000).toFixed(1)}s`;
-    const minutes = Math.floor(value / 60000);
-    const rest = Math.round((value % 60000) / 1000);
+    const rounded = Math.round(value / 1000);
+    const minutes = Math.floor(rounded / 60);
+    const rest = rounded % 60;
     return `${minutes}m ${String(rest).padStart(2, "0")}s`;
 }
 
-function turnTimingText(state) {
-    if (!state.ended || !state.started) return "";
-    // No "Other" column: from the page, every span is either a model wait or a
-    // tool wait, so an always-zero bucket would only invite the question of what it
-    // measures. The durable breakdown belongs to server-side phase instrumentation.
-    return `Total ${seconds(state.ended - state.started)} · Model ${seconds(state.model)}`
-        + ` · Tools (${state.calls}) ${seconds(state.tools)}`;
+function turnTimingText(timing) {
+    if (!timing) return "";
+    const other = timing.total_ms - timing.model_ms - timing.tool_ms;
+    return `Total ${seconds(timing.total_ms)} · Model ${seconds(timing.model_ms)}`
+        + ` · Tools (${timing.tool_count}) ${seconds(timing.tool_ms)}`
+        + (other >= 100 ? ` · Other ${seconds(other)}` : "");
 }
 
 function renderTurnTiming() {
+    transcript.querySelector(".turn-timing")?.remove();
+    const text = turnTimingText(latestTurnTiming);
+    if (!text) return;
+    const nearBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 90;
     const line = document.createElement("div");
     line.className = "turn-timing";
-    line.textContent = turnTimingText(turn);
-    const cardsList = [...cards.values()];
-    const host = (cardsList.length && cardsList[cardsList.length - 1].node.parentElement)
-        || document.querySelector("#conversation") || document.body;
-    host.appendChild(line);
+    line.textContent = text;
+    transcript.append(line);
+    if (nearBottom) transcript.scrollTop = transcript.scrollHeight;
 }
 
-function accountTurn(now) {
-    // Advancing the start makes this idempotent: a state frame and the close that
-    // follows it in the same instant must not charge the span twice.
-    const elapsed = Math.max(0, now - turn.segmentStart);
-    if (turn.segment === "model") turn.model += elapsed;
-    else if (turn.segment === "tools") turn.tools += elapsed;
-    turn.segmentStart = Math.max(turn.segmentStart, now);
-}
-
-function beginTurn() {
-    const now = Date.now();
-    turn.started = now; turn.ended = 0; turn.model = 0; turn.tools = 0;
-    turn.calls = 0; turn.segment = "model"; turn.segmentStart = now;
-    turn.active = true; turn.running = false; turn.progress = false;
-    // A second prompt replaces the previous summary rather than stacking one per
-    // turn, so the panel keeps a single reading for the exchange in view.
-    for (const stale of document.querySelectorAll(".turn-timing")) stale.remove();
-}
-
-function closeTurn() {
-    if (!turn.active) return;
-    const now = Date.now();
-    accountTurn(now);
-    turn.ended = now; turn.active = false; turn.segment = "";
-    // A live part is never told it finished, because the stream sends no final
-    // frame for it. Once the turn is over, production has ended: close the cards
-    // so their duration is a measurement rather than a permanent ellipsis.
+function closeTurn(timing) {
+    latestTurnTiming = timing;
+    if (replaying) return;
+    // An interrupted stream may leave a partial without a server-recorded final.
     for (const card of cards.values()) {
         if (card.final || !card.first) continue;
         card.final = true;
-        card.last = now;
         card.started = card.first;
         card.elapsed = Math.max(0, card.last - card.first);
-        // The duration is painted by the card renderer, and the stream sends no
-        // final frame that would have triggered it. Without this call a live turn
-        // showed no production time at all until the page was reloaded.
         render(card);
     }
     renderTurnTiming();
 }
 
-function recordTurnTiming(frame) {
-    if (!turn.active) return;
-    // This runs before handle() drops frames belonging to another Agent, so a
-    // sibling's idle frame would otherwise close this turn at zero elapsed and
-    // the summary would read as a turn that did nothing.
-    if (frame.agent_id && frame.agent_id !== agentID) return;
-    if (frame.type === "tool_dispatched") turn.calls += 1;
-    if (frame.type !== "agent_state" && frame.type !== "state_changed") return;
-    const state = frame.state || frame.to;
-    const now = Date.now();
-    accountTurn(now);
-    if (state === "inflight") { turn.segment = "model"; turn.segmentStart = now; turn.running = true; }
-    else if (state === "toolspending") { turn.segment = "tools"; turn.segmentStart = now; turn.running = true; }
-    else if (turn.running || turn.progress) {
-        // The poll samples every 200 ms, so an idle frame can legitimately arrive
-        // before any inflight one: the prompt is admitted and the actor has not yet
-        // reached the send. Closing on that first sample reported a finished turn
-        // that had not started, which is how the summary read all zeros.
-        closeTurn();
-    }
-}
-
 function handle(frame) {
-    recordTurnTiming(frame);
     if (frame.type === "agent_tree") {
         agentRows = frame.agents || [];
         showAgents();
@@ -1249,6 +1202,10 @@ function handle(frame) {
         return;
     }
     if (frame.type !== "replay" && frame.agent_id != null && frame.agent_id !== agentID) return;
+    if (frame.type === "turn_ended") {
+        closeTurn(frame.timing ?? null);
+        return;
+    }
     if (frame.type === "display_window") {
         const retained = new Set(frame.part_ids);
         for (const [id, card] of cards) {
@@ -1288,6 +1245,8 @@ function handle(frame) {
         }
         imageComposer.selectionChanged(frame.agent_id);
         agentID = frame.agent_id;
+        selectedAgent = agentID;
+        try { sessionStorage.setItem(selectedAgentKey, selectedAgent); } catch { /* Use the selection in this page. */ }
         selectionPending = false;
         acknowledgedState = null;
         renderControls();
@@ -1314,11 +1273,13 @@ function handle(frame) {
         jobSessions?.reset();
         transcript.replaceChildren();
         toolTranscript.replaceChildren();
+        latestTurnTiming = null;
         for (const event of frame.data.events || []) handle(event);
         for (const part of frame.data.partials || []) handle(part);
         for (const agent of frame.data.agents || []) handle(agent);
         flushReplayBatches();
         replaying = false;
+        renderTurnTiming();
         updatePauseCause();
         return;
     }
@@ -1371,13 +1332,6 @@ function handle(frame) {
         return;
     }
     if (!frame.part_id) return;
-    // Only live model or tool output counts as progress. The submitted prompt
-    // itself arrives as a final part before the actor reaches the send, and
-    // counting it closed the turn at the moment it began.
-    if (turn.active && (frame.type === "part_delta" || frame.type === "tool_dispatched"
-        || frame.type === "tool_finished")) {
-        turn.progress = true;
-    }
     const card = cardFor(frame.part_id);
     if (["part_final", "tool_finished"].includes(frame.type)
         || (frame.type === "tool_dispatched" && !card.recordedAt)) {
@@ -1463,6 +1417,7 @@ function connect() {
     const endpoint = new URL("./ws", document.baseURI);
     const relay = new URLSearchParams(location.search).get("agent_id");
     if (relay !== null) endpoint.searchParams.set("agent_id", relay);
+    if (selectedAgent !== null) endpoint.searchParams.set("selected_agent", selectedAgent);
     endpoint.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(endpoint);
     const connection = socket;
@@ -1514,7 +1469,6 @@ function send(type, text = "", offering = null, preference = null) {
         return false;
     }
     socket.send(JSON.stringify({ type, text, ...(offering ? { offering } : {}), ...(preference ? { preference } : {}), ...(agentID ? { agent_id: agentID } : {}) }));
-    if (type === "prompt") beginTurn(); // The clock starts at submission, not first chunk.
     notice("");
     return true;
 }
@@ -1611,7 +1565,7 @@ window.addEventListener("pagehide", () => {
 });
 document.querySelector("#interrupt").onclick = () => send("interrupt");
 document.querySelector("#clear-tools").onclick = () => send("clear_tools");
-document.addEventListener("ensemble-funding-changed", () => {
+document.addEventListener("ensemble-models-changed", () => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "get_model_choices" }));
 });
 document.querySelector("#model-choice").onchange = event => {

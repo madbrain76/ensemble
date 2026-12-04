@@ -67,31 +67,22 @@ label { display: block; margin: 0.15rem 0; }
 input:not([type="checkbox"]), select { max-width: 100%; }
 .form-check-input { flex: none; border-color: var(--control-edge); }
 
-/* One row beside the artwork. Long status/accounting text cannot move the
-   model or actions. On narrow windows this strip scrolls locally,
-   rather than consuming the conversation's height with stacked controls. */
+/* Equal side groups center the model when all three fit on one line. */
 #status-bar { flex: none; display: block; padding: 2px .25rem; border-bottom: 1px solid var(--edge); background: var(--surface); }
 .brand-mark { flex: none; width: 36px; height: auto; object-fit: contain; }
 .icon-symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
-.header-scroll { min-width: 0; overflow-x: auto; }
-/* Equal side tracks center the model independently of the wider usage/actions
-   group. Intrinsic minimums keep groups separate when the header must scroll. */
-.header-row { display: grid; grid-template-columns: minmax(max-content,1fr) auto minmax(max-content,1fr); align-items: center; column-gap: .4rem; min-width: max-content; }
-.header-start { display: flex; align-items: center; gap: .25rem; }
-#header-goal { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-inline-start: auto; padding-inline: .4rem; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .15rem .4rem; }
+.header-start, .header-end { flex: 1 1 min(42%, 24rem); min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; }
+#header-goal { flex: 1 1 6em; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: end; padding-inline: .4rem; font-size: .75rem; color: var(--muted); white-space: nowrap; }
 #header-goal.motto { font-style: italic; color: color-mix(in srgb, var(--muted) 65%, var(--surface)); }
-.header-end { grid-column: 3; grid-row: 1; display: grid; grid-template-columns: minmax(max-content,1fr) auto; align-items: center; column-gap: .4rem; }
-/* Status and context units must stay readable. Let the existing header strip
-   scroll on narrow screens rather than ellipsizing these short labels. */
-.run-state { flex: none; display: flex; gap: .5rem; font-size: .8rem; }
-.run-state > * { flex: none; white-space: nowrap; }
+.run-state { min-width: 0; display: flex; flex-wrap: wrap; gap: 0 .5rem; font-size: .8rem; overflow-wrap: anywhere; }
 #connection { color: var(--muted); }
 #state { color: var(--bs-body-color); }
-#model-controls { position: relative; grid-column: 2; grid-row: 1; display: grid; justify-items: center; gap: 0; min-width: 0; }
-#model-choice { field-sizing: content; width: auto; min-width: 10ch; max-width: min(26rem, calc(100vw - 48px - .75rem)); min-height: 44px; font-size: 1rem; }
+#model-controls { position: relative; min-width: 0; max-width: min(26rem, 100%); }
+#model-choice { field-sizing: content; width: auto; min-width: min(10ch, 100%); max-width: 100%; min-height: 44px; font-size: 1rem; }
 @supports not (field-sizing: content) { #model-choice { width: 24ch; } }
-/* One implicit column per control: adding an icon must not create a second row. */
-.status-actions { grid-column: 2; grid-row: 1; justify-self: end; display: grid; grid-auto-flow: column; grid-auto-columns: 44px; align-items: center; gap: 1px; }
+.status-actions { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1px; }
+#status-bar .status-actions > * { flex: none; }
 /* The native checkbox covers its icon: keyboard/checked semantics and a full
    hit target remain intact, without another copy of the speech preference. */
 .speech-toggle { position: relative; margin: 0; color: var(--muted); border-radius: .4rem; cursor: pointer; }
@@ -106,7 +97,7 @@ input:not([type="checkbox"]), select { max-width: 100%; }
 .card-heading .icon-button { padding: 0.15rem; }
 /* Fixed, left-aligned numeric slots keep labels close and changing values
    stable. Full accounting remains available in the meter's details/title. */
-#usage-meter { grid-column: 1; grid-row: 1; justify-self: center; display: flex; gap: .15rem; min-width: 0; overflow-x: auto; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#usage-meter { flex: 1 1 24ch; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .15rem; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 #usage-meter > span { display: inline-flex; flex: none; gap: .15ch; align-items: baseline; white-space: nowrap; }
 #usage-meter output { display: inline-block; width: 8ch; overflow: hidden; text-overflow: ellipsis; text-align: left; color: var(--bs-body-color); }
 #usage-meter #usage-cost { width: 8ch; }
@@ -230,8 +221,7 @@ code { font-size: .9em; color: inherit; }
 #notice:not(:empty) { padding-block: 0.0875rem; }
 #pane-navigation { display: none; }
 
-/* layout.js combines viewport width and chosen text size. Compact navigation is
-   a connected strip, not three primary actions. Header groups scroll locally. */
+/* layout.js combines viewport width and chosen text size for compact navigation. */
 body.compact #pane-navigation { display: flex; padding: 0.075rem 0.125rem 0; background: var(--surface); border-bottom: 1px solid var(--edge); flex: none; }
 .pane-tab { flex: 1; min-width: 0; padding: 0.0875rem 0.075rem; border: 1px solid transparent; border-radius: .4rem .4rem 0 0; background: none; color: var(--muted); font-size: .85rem; margin-bottom: -1px; min-height: 2.45rem; }
 .pane-tab[aria-pressed="true"] { border-color: var(--edge) var(--edge) var(--bs-body-bg); background: var(--bs-body-bg); color: var(--bs-body-color); }
@@ -254,7 +244,6 @@ body.compact #transcript, body.compact #tool-transcript { padding: 0.2rem; }
 /* Header-only compact targets. Keep text and the 36px artwork unchanged;
    other controls retain their larger targets. Text zoom can grow the selector. */
 #status-bar #model-choice { min-height: 36px; padding-block: 0; }
-#status-bar .status-actions { grid-auto-columns: 36px; }
 #status-bar .icon-button, #status-bar .speech-toggle {
     width: 36px; height: 36px; min-height: 36px; padding: 6px;
 }

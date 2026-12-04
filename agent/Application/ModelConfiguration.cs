@@ -2,13 +2,16 @@ namespace Ensemble;
 
 public sealed partial class Ensemble
 {
-    public partial void LoadModelConfiguration(ReadOnlyMemory<byte> utf8)
+    public partial void LoadModelConfiguration(ReadOnlyMemory<byte> utf8) => InstallModelConfiguration(utf8, null);
+
+    internal partial void InstallModelConfiguration(ReadOnlyMemory<byte> utf8, Action? persist)
     {
         var definitions = ModelConfigurationDocument.Read(utf8);
         lock (ModelGraphGate)
         {
             ObjectDisposedException.ThrowIf(destroyed, this);
             var created = new List<ModelVendor>();
+            var newLimits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 foreach (ModelVendorDefinition definition in definitions)
@@ -23,7 +26,21 @@ public sealed partial class Ensemble
                             item => item.ID == endpointDefinition.Authentication)
                             ?? throw new InvalidDataException("Configured authentication binding is unavailable.");
                         var endpoint = new ModelEndpoint(vendor, endpointDefinition.ID,
-                            endpointDefinition.Address, endpointDefinition.Surface, binding);
+                            endpointDefinition.Address, endpointDefinition.Surface, binding,
+                            endpointDefinition.WakeOnLanMac, endpointDefinition.WakeTimeoutSeconds);
+                        if (endpointDefinition.InferenceConcurrency is int limit)
+                        {
+                            string origin = endpoint.Address.GetLeftPart(UriPartial.Authority);
+                            if (inferenceLimits.TryGetValue(origin, out var existing))
+                            {
+                                if (existing.Limit != limit)
+                                    throw new InvalidDataException("Conflicting inference concurrency limits for one HTTP origin.");
+                            }
+                            else if (!newLimits.TryAdd(origin, limit) && newLimits[origin] != limit)
+                            {
+                                throw new InvalidDataException("Conflicting inference concurrency limits for one HTTP origin.");
+                            }
+                        }
                         foreach (ModelDefinition model in endpointDefinition.Models)
                         {
                             _ = new Model(endpoint, model.ID, model.Name, model.Label,
@@ -31,6 +48,11 @@ public sealed partial class Ensemble
                         }
                     }
                 }
+                persist?.Invoke();
+                // This is host policy for the life of the process. A route can be
+                // removed while an admitted request still owns an origin's slot.
+                foreach (var (origin, limit) in newLimits)
+                    inferenceLimits.Add(origin, (limit, new SemaphoreSlim(limit, limit)));
             }
             catch
             {

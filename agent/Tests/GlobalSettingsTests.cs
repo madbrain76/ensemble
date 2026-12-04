@@ -17,6 +17,66 @@ internal static class GlobalSettingsTests
         throw new Exception("Expected global settings refusal.");
     }
 
+    public static async Task LocalProviders(string temp)
+    {
+        string directory = Path.Combine(temp, "gui-local-provider-settings");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "global.json");
+        File.WriteAllText(path, """{"openai_api_key":"synthetic-unrelated","future":42}""");
+        var launch = new Configuration(Vendor.OpenAI, "launch", "http://127.0.0.1:1",
+            billing: BillingMode.None);
+        Application root = new(TextWriter.Null, dataDirectory: directory);
+        ModelIdentity savedIdentity;
+        try
+        {
+            var settings = new GlobalSettings(root, path);
+            settings.LoadLocalProviders();
+            var provider = new LocalProvider("", "GPU", "http://127.0.0.1:2", "chat_completions",
+                "02:00:00:00:00:11", 30, 2, [new("wire", true)]);
+            var added = settings.SaveLocalProvider(provider);
+            Model model = root.ModelVendors().Single().Endpoints().Single().Models().Single();
+            savedIdentity = model.Identity();
+            var agent = new Agent(root, launch, name: "root");
+            await agent.SetModelAsync(model);
+            Check(!added.RestartRequired && agent.Configuration().WakeTimeoutSeconds == 30,
+                "A new provider is available immediately and uses its own wake policy.");
+
+            string original = File.ReadAllText(path);
+            Refuses(() => settings.SaveLocalProvider(provider with { InferenceConcurrency = 1 }));
+            Check(root.ModelVendors().Length == 1 && File.ReadAllText(path) == original,
+                "An origin limit conflict changes neither the saved document nor the running catalog.");
+            var edited = settings.SaveLocalProvider(added.Provider with
+            {
+                WakeOnLanMac = "02:00:00:00:00:22", WakeTimeoutSeconds = 45, InferenceConcurrency = 1,
+                Models = [new("wire", true), new("another", false)]
+            });
+            var document = JsonNode.Parse(File.ReadAllText(path))!;
+            Check(edited.RestartRequired && settings.LocalProviders().Single().RestartRequired
+                && agent.Configuration().WakeTimeoutSeconds == 30
+                && document["future"]!.GetValue<int>() == 42
+                && document["openai_api_key"]!.GetValue<string>() == "synthetic-unrelated",
+                "Editing preserves the running route and unrelated settings until next launch.");
+        }
+        finally { root.Destroy(); }
+
+        root = new Application(TextWriter.Null, dataDirectory: directory);
+        try
+        {
+            var settings = new GlobalSettings(root, path);
+            settings.LoadLocalProviders();
+            var agent = new Agent(root, launch, name: "root");
+            Model selected = root.ResolveModel(savedIdentity);
+            Check(!settings.LocalProviders().Single().RestartRequired
+                && ReferenceEquals(agent.SelectedModel(), selected)
+                && agent.Configuration().WakeOnLanMac == "02:00:00:00:00:22"
+                && agent.Configuration().WakeTimeoutSeconds == 45
+                && selected.Parent().Models().Length == 2
+                && root.InferenceLimits().Single().Value == 1,
+                "Fresh host restores the saved Agent and applies the edited provider limits.");
+        }
+        finally { root.Destroy(); }
+    }
+
     public static async Task Persistence(string temp)
     {
         string path = Path.Combine(temp, "global-settings", "settings.json");

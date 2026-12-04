@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 
 namespace Ensemble;
 
@@ -696,7 +697,7 @@ public sealed partial class Agent
             {
                 message = message with { WorkGeneration = AdmitChildWork() };
             }
-            requests.Enqueue(message);
+            requests.Enqueue(message with { QueuedAt = Stopwatch.GetTimestamp() });
             ObserveInput(message, true);
             return;
         }
@@ -771,7 +772,7 @@ public sealed partial class Agent
                             replyWithTurn = input.Kind == InputKind.Chat;
                             requests.Enqueue(new Mail(MailKind.Submit,
                                 Reply: replyWithTurn ? message.Reply : null,
-                                WorkGeneration: AdmitChildWork(), RecallQuery: input.Text));
+                                WorkGeneration: AdmitChildWork(), RecallQuery: input.Text, QueuedAt: Stopwatch.GetTimestamp()));
                         }
                         else
                         {
@@ -813,16 +814,20 @@ public sealed partial class Agent
         observationCancellation = null;
         if (message.Kind == MailKind.RecallDone)
         {
+            turnModelWait += message.WorkDuration;
             ReceiveRecall(message);
             return;
         }
         if (message.Kind == MailKind.AutomaticDone)
         {
+            turnToolWait += message.WorkDuration;
+            turnToolCount += message.AutomaticResults.IsDefault ? 0 : message.AutomaticResults.Length;
             ReceiveAutomatic(message);
             return;
         }
         if (message.Kind == MailKind.HttpDone)
         {
+            turnModelWait += message.WorkDuration;
             transportPending = false;
             if ((interruptPending && discardResponse) || stopping)
             {
@@ -961,6 +966,8 @@ public sealed partial class Agent
         }
         else if (message.Kind == MailKind.ToolDone)
         {
+            turnToolWait += message.ObservationDuration ?? message.WorkDuration;
+            turnToolCount++;
             if (message.Error is not null)
             {
                 Finish(message.Error);
@@ -1035,6 +1042,10 @@ public sealed partial class Agent
             {
                 return;
             }
+            turnStarted = active.QueuedAt == 0 ? Stopwatch.GetTimestamp() : active.QueuedAt;
+            turnModelWait = TimeSpan.Zero;
+            turnToolWait = TimeSpan.Zero;
+            turnToolCount = 0;
             StopGoalTimer();
             goalProviderRetryDelay = null;
             if (active.Kind == MailKind.Submit)
@@ -1203,7 +1214,9 @@ public sealed partial class Agent
             ApplyResultStubs();
             ApplyHandoff();
             ApplyToolClear();
-            Record(new Event(EventKind.TurnEnded, reason: error?.Message ?? "completed"));
+            var timing = new TurnTiming((long)Stopwatch.GetElapsedTime(turnStarted).TotalMilliseconds,
+                (long)turnModelWait.TotalMilliseconds, (long)turnToolWait.TotalMilliseconds, turnToolCount);
+            Record(new Event(EventKind.TurnEnded, reason: error?.Message ?? "completed", timing: timing));
             if (active.Kind == MailKind.Submit) ObserveGoalTurn(error);
             Publish(new Observation(ObservationKind.TurnEnded, Text: error?.Message ?? responseText,
                 Succeeded: error is null, HasReply: active.Reply is not null || active.ToolReply is not null));
@@ -1235,6 +1248,7 @@ public sealed partial class Agent
 
     private partial async Task TransportWorker(string body, CancellationToken cancellation)
     {
+        long started = Stopwatch.GetTimestamp();
         Mail completion;
         try
         {
@@ -1268,11 +1282,12 @@ public sealed partial class Agent
         {
             completion = new Mail(MailKind.HttpDone, Error: error);
         }
-        mailbox.Writer.TryWrite(completion);
+        mailbox.Writer.TryWrite(completion with { WorkDuration = Stopwatch.GetElapsedTime(started) });
     }
 
     private partial async Task ToolWorker(Task<ToolObservation> work)
     {
+        long started = Stopwatch.GetTimestamp();
         Mail completion;
         try
         {
@@ -1283,6 +1298,6 @@ public sealed partial class Agent
         {
             completion = new Mail(MailKind.ToolDone, Error: error);
         }
-        mailbox.Writer.TryWrite(completion);
+        mailbox.Writer.TryWrite(completion with { WorkDuration = Stopwatch.GetElapsedTime(started) });
     }
 }

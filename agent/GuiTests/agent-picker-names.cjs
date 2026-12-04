@@ -62,6 +62,36 @@ const server = http.createServer((request, response) => {
             `the composer addresses the Agent by name: ${JSON.stringify(seen.placeholder)}`);
         check(seen.options.length === rows.length, 'every row still appears in the picker');
         check(errors.length === 0, `no page errors (${JSON.stringify(errors).slice(0, 200)})`);
+
+        const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true });
+        const restored = await mobile.newPage();
+        const connections = [];
+        await restored.routeWebSocket(/\/ws(?:\?|$)/, socket => {
+            const address = new URL(socket.url()).searchParams.get('selected_agent');
+            connections.push({ socket, address });
+            function select(key) {
+                socket.send(JSON.stringify({ type: 'replay', agent_id: key, data: {
+                    events: [], agents: [{ type: 'agent_state', agent_id: key, state: 'idle' }]
+                } }));
+                socket.send(JSON.stringify({ type: 'agent_tree', agents: rows }));
+            }
+            socket.onMessage(message => {
+                const frame = JSON.parse(message);
+                if (frame.type === 'subscribe') select(address ?? '');
+                if (frame.type === 'select_agent') select(frame.agent_id);
+            });
+        });
+        await restored.goto(base);
+        await restored.locator('.pane-tab[data-pane="agents"]').click();
+        await restored.locator('button.tree-select[data-agent="PDF%20designer"]').click({ timeout: 8000 });
+        await restored.waitForFunction(() => agentID === 'PDF%20designer' && !selectionPending);
+        await connections[0].socket.close();
+        await restored.waitForFunction(() => socket.readyState === WebSocket.OPEN && agentID === 'PDF%20designer');
+        check(connections[1]?.address === 'PDF%20designer', 'socket reconnect requests the selected Agent');
+        await restored.reload();
+        await restored.waitForFunction(() => agentID === 'PDF%20designer' && !selectionPending);
+        check(connections[2]?.address === 'PDF%20designer', 'same mobile-width tab restores selection after reload');
+        await mobile.close();
     } finally {
         await browser.close();
         server.close();

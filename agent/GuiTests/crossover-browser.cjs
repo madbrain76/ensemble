@@ -541,8 +541,8 @@ const waitRunning = (pg) => pg.waitForFunction(() => {
   await page.locator('#settings-close').click();
   await page.locator('#theme-toggle').click(); await page.waitForFunction(()=>document.documentElement.dataset.bsTheme==='dark');
   // Cross enlarged text with narrow/intermediate windows. Manual textarea
-  // sizing must not push Send outside the viewport. Scrollable header groups
-  // must permit reaching each control without page-wide horizontal overflow.
+  // sizing must not push Send outside the viewport. Wrapped header controls
+  // must remain reachable even when longer status text takes another line.
   for(const size of [18,32]) {
    await page.locator('button[data-pane="agents"]').click();await page.locator('#settings-open').click(); await page.locator('#settings-display-tab').click();
    await page.locator('#font-size').fill(String(size));await page.locator('#font-size').dispatchEvent('change');
@@ -555,8 +555,10 @@ const waitRunning = (pg) => pg.waitForFunction(() => {
     await page.locator('#prompt').evaluate(el=>el.style.height='1000px');
     const layout=await page.evaluate(()=>{
      const ids=['model-choice','narrate','interrupt','theme-toggle'];
-     const measure=()=>ids.map(id=>{
-      const r=document.getElementById(id).getBoundingClientRect();return[r.x,r.y,r.width,r.height];
+     const header=document.querySelector('#status-bar');
+     const measure=()=>ids.every(id=>{
+      const r=document.getElementById(id).getBoundingClientRect(),bar=header.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth+1 && r.top>=bar.top-1 && r.bottom<=bar.bottom+1;
      });
      const saved=['state','usage-all','usage-cost'].map(id=>[id,document.getElementById(id).textContent]);
      const before=measure();
@@ -568,16 +570,8 @@ const waitRunning = (pg) => pg.waitForFunction(() => {
     });
     assert.equal(layout.overflow,false,`page overflow ${width}/${size}`);
     assert.ok(layout.send.top>=0 && layout.send.bottom<=height && layout.send.right<=width,`Send unreachable ${width}x${height}/${size}: ${JSON.stringify(layout.send)}`);
-    for(let i=0;i<layout.before.length;i++)for(let j=0;j<4;j++)assert.ok(Math.abs(layout.before[i][j]-layout.after[i][j])<1,`status moved control ${i} at ${width}/${size}`);
-    // 7e46d046 removed the manual pause/play pair from the header.
-    for(const id of ['model-choice','narrate','interrupt','theme-toggle']) {
-     await page.locator('#'+id).scrollIntoViewIfNeeded();
-     assert.ok(await page.locator('#'+id).evaluate(el=>{
-      const r=el.getBoundingClientRect(),bar=document.querySelector('#status-bar').getBoundingClientRect();
-      return r.left>=0 && r.right<=innerWidth+1 && r.top>=bar.top-1 && r.bottom<=bar.bottom+1;
-     }),`status control ${id} clipped at ${width}/${size}`);
-    }
-    console.log(`PASS stable header, reachable controls/composer and no page overflow at ${width}x${height}px / font ${size}`);
+    assert.ok(layout.before && layout.after,`header controls clipped at ${width}/${size}`);
+    console.log(`PASS reachable header controls and composer at ${width}x${height}px / font ${size}`);
     await page.locator('#prompt').evaluate(el=>el.style.height='');
    }
    await page.setViewportSize({width:390,height:844});

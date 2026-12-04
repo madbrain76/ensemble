@@ -182,6 +182,33 @@ internal static partial class MeterTests
         try
         {
             var agent = new Agent(app, new Configuration(Vendor.OpenAI, "model-a", "http://127.0.0.1:1"));
+            string streamWithOpening = "data: " + """{"choices":[{"delta":{"content":""}}]}""" + "\n\n"
+                + "data: " + """{"choices":[{"delta":{"content":" "}}]}""" + "\n\n"
+                + "data: " + """{"choices":[{"delta":{"reasoning_content":"Think first."}}]}""" + "\n\n"
+                + "data: " + """{"choices":[{"delta":{"content":"Then answer."},"finish_reason":"stop"}]}""" + "\n\n"
+                + "data: [DONE]\n\n";
+            string buffered = """{"choices":[{"message":{"content":" Then answer.","reasoning_content":"Think first."}}]}""";
+            foreach (bool streaming in new[] { true, false })
+            {
+                using var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(streaming ? streamWithOpening : buffered,
+                        System.Text.Encoding.UTF8, streaming ? "text/event-stream" : "application/json")
+                };
+                var chunks = new List<Chunk>();
+                var parsed = await agent.Engine().ParseAsync(response, chunks.Add);
+                var ended = parsed.Events.Single(fact => fact.Kind == EventKind.ResponseEnded);
+                Check(ended.Parts is [OpaquePart thinking, TextPart { Text: " Then answer." }]
+                    && thinking.Data.GetProperty("text").GetString() == "Think first.",
+                    "Completed Chat reply put answer text before thinking or lost their content.");
+                if (streaming)
+                {
+                    Check(chunks.Select(chunk => chunk.Kind).SequenceEqual([ChunkKind.Thinking, ChunkKind.Reply])
+                        && chunks.Select(chunk => chunk.PartID).SequenceEqual(parsed.PartIDs)
+                        && chunks[1].Text == " Then answer.",
+                        "An empty opening put the answer on screen first or broke streaming identity or whitespace.");
+                }
+            }
             foreach (bool aliases in new[] { false, true })
             {
                 string alias1 = aliases ? "\"reasoning\":\"Plan \",\"reasoning_content\":\"Plan \"," : "";

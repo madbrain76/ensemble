@@ -6742,6 +6742,11 @@ value on the way through that comparison.
 
 ## 6.6 Three vendors, three local translations
 
+For a local provider with expensive context swaps, the GUI launcher can cap
+inference at the launch HTTP origin with `--llm-concurrency 1` or `2`. Agents
+in the same application share the slots. A slot covers a single model exchange
+through response disposal. Tools can run while other Agents use those slots.
+
 | Vendor | Request selection | Stream interpretation |
 |---|---|---|
 | Anthropic | `stream: true` | Message start, block start/delta/stop, usage updates, message stop. |
@@ -6760,6 +6765,11 @@ and opaque blocks survive into the shared final decoder.
 Only choice zero belongs to this single-answer API. Tool indices identify
 calls even when several calls are interleaved. Names can also arrive in pieces;
 show them, but do not dispatch by a partially received name.
+
+Chat Completions can open `content` with an empty delta before sending
+thinking. Keep leading whitespace and wait for visible text before publishing
+the answer's first delta. Completed replies place thinking before the answer
+and keep the same part identities used by the live stream.
 
 Usage can arrive after the finish reason in a frame with no choices. Allow
 that accounting frame, but reject new choice content after completion.
@@ -7157,6 +7167,11 @@ A browser can miss progress. It may disconnect during a response, reconnect
 after completion, or simply consume its bounded queue too slowly. A list of
 recent observations cannot reconstruct completed history reliably.
 
+Remember the last server-acknowledged display selection in tab-local session
+storage. A reconnect can request that Agent for its initial replay. Keep the
+display selection independent of the browser relay's owner, and fall back to
+the relay Agent when the saved selection is no longer available.
+
 Use two sources:
 
 1. **Recorded facts:** finalized response parts, human messages, tool admission
@@ -7322,6 +7337,11 @@ recorded value; never start a live counter on a retained running result. Invalid
 or absent timing metadata cannot become zero, current time or an inferred value.
 Test rerender, snapshot-only replay, exact timestamp detail and the distinction
 between an untimed draft and its finalized card.
+
+Record the elapsed split on the completed turn. The Agent measures model waits
+and foreground tool observations with a monotonic clock. Pauses and retry delays
+can contribute to total elapsed time without contributing to either wait.
+Live display and replay use the recorded split from the terminal fact.
 
 ### Offer controls consume typed facts
 
@@ -19762,6 +19782,13 @@ installed MiMo offering from these owned fixtures.
 
 ### Host-owned model configuration
 
+The standalone GUI offers **Settings → AI → Local providers** for adding
+unauthenticated local services. Saving a new provider durably records its URL,
+API format, wake settings, concurrency and model names in global settings before
+publishing its choices. Existing entries keep the running route until restart.
+Stable provider IDs and model-name-derived IDs let saved Agents find their
+exact routes on the next launch. The settings operation sends no inference request.
+
 The host, not the model picker, controls endpoint and authentication configuration.
 Load its strict document before constructing Agents or restoring the fleet. GUI
 selection uses only the resulting approved graph. Do not put credential values or
@@ -19770,13 +19797,30 @@ already constructed by the host under the same Ensemble root.
 
 `Ensemble.LoadModelConfiguration` accepts at most 1 MiB of strict UTF-8 JSON. Version 1
 has `version` and `vendors`; each vendor has `id`, `label` and `endpoints`. An endpoint
-has `id`, `address`, `surface`, `authentication` and `models`. Surface spellings are
+has `id`, `address`, `surface`, `authentication` and `models`, with optional
+`wake_on_lan`, `wake_timeout_seconds` and `inference_concurrency`. Surface spellings are
 `messages`, `chat_completions`, `responses` and `generate_content`. Each model has
 `id`, `name`, `label` and `features`, with optional `serving_context_tokens`
 and `request_policy`.
 Features require an explicit `stream` boolean. Optional media and reasoning lists,
 context capacity and policy flags default conservatively, not from name guesses.
 Advertised `context_window` and serving capacity remain separate token values.
+
+A local endpoint can name its own Wake-on-LAN MAC and a boot window of 1 through
+600 seconds. The window defaults to 90 seconds and requires a MAC when explicitly
+configured. Copy those settings from the selected endpoint into the immutable
+request configuration. The wake probe uses that endpoint's TCP listener, so an
+Agent that switches machines uses the new destination and MAC. The header and
+peer picker show wake-enabled offerings with their endpoint IDs, including when
+two providers have the same wire model. Their exact identities are saved per Agent.
+
+An explicit positive `inference_concurrency` configures a process-wide limit for
+one HTTP origin. All paths and Agent requests on that origin share a semaphore
+through response parsing. Distinct origins have independent semaphores. Explicit
+limits for the same origin must agree, including a limit supplied by the launch
+flag. Publish the limits only after the entire model document is accepted. Keep
+the origin's limit for the lifetime of the process so removing an offering cannot
+replace a semaphore that an in-flight request still holds.
 
 The optional `request_policy` object accepts boolean `disable_streaming`,
 `require_tool_explanation`, `deferred_tools`, `stub_tool_results` and
@@ -19852,7 +19896,7 @@ offering subsequently uses the normal configured-model projection.
 
 When the launch binding exists, the host reserves vendor `host-launch`, endpoint
 `launch` and model `launch` for the explicit **Return to launch** choice. It uses
-the actual launch endpoint, binding, features and immutable request policy. A file
+the actual launch endpoint, binding, features, wake settings and immutable request policy. A file
 cannot replace that reserved vendor. A keyless API launch has no return offering;
 it does not acquire an unauthenticated substitute. Initial selection is still
 legacy. Explicit return uses the new qualified identity, so old opaque legacy

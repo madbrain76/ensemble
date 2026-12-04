@@ -22,6 +22,12 @@ loading and restoration now have bounded public checks; broader lifecycle/refusa
 and unavailable-endpoint coverage remain incomplete.
 No live-model usefulness or installed-GUI acceptance follows from these checks.
 
+Two independent loopback listeners serve the same wire model. The consumer checks
+that separate Agents select the intended wake configuration and can run at the
+same time. It holds each response open to check the per-origin limits, including
+two model routes with different paths on one origin. Both listeners are already
+awake, so the consumer does not send magic packets.
+
 A separate buffered response omits usage entirely: working-context input and
 Engine meter input must remain null, with unknown dollar cost. This is a fresh
 Agent case, not a known-to-missing transition or streamed missing-usage check.

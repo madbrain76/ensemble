@@ -25,6 +25,7 @@ internal static partial class Probe
         {
             if (arguments.Length == 0)
             {
+                await MultipleProvidersChecks();
                 foreach (string mode in new[] { "buffered", "streamed", "prose", "missing-usage", "interrupt", "provider-error" })
                     await Conversation(mode);
                 await ConfigurationChecks();
@@ -207,25 +208,36 @@ internal static partial class Probe
                     mode + "-partial-has-no-execution-authority");
                 if (mode == "interrupt")
                     await agent.PostAsync(new AgentInput(InputKind.InterruptNow)).WaitAsync(deadline.Token);
+                if (mode == "provider-error")
+                    await agent.PostAsync(new AgentInput(InputKind.Pause)).WaitAsync(deadline.Token);
                 release.TrySetResult();
             }
             if (failedStream)
             {
+                if (mode == "provider-error")
+                {
+                    // A provider rejection retains this turn for retry. Interrupt
+                    // that admission before proving a fresh turn can use the route.
+                    while (!agent.History().Events().Any(fact => fact.Kind == EventKind.ErrorOccurred))
+                        await Task.Delay(10, deadline.Token);
+                    if (turn.IsCompleted) throw new InvalidOperationException("Provider retry lost its pending turn.");
+                    await agent.PostAsync(new AgentInput(InputKind.InterruptNow)).WaitAsync(deadline.Token);
+                }
                 Exception? failure = null;
                 try { await turn.WaitAsync(deadline.Token); }
                 catch (Exception error) { failure = error; }
                 // A completed task has been observed. Do not rethrow its expected
                 // fault during cleanup; a timed-out task must still be retained/joined.
                 if (turn.IsCompleted) turn = null;
-                bool controlled = mode == "interrupt"
-                    ? failure is OperationCanceledException
-                    : failure is InvalidOperationException
-                        && agent.History().Events().Count(fact => fact.Kind == EventKind.ErrorOccurred
-                            && fact.Error == "Invalid provider stream: FormatException") == 1;
+                bool controlled = failure is OperationCanceledException && (mode == "interrupt"
+                    || agent.History().Events().Count(fact => fact.Kind == EventKind.ErrorOccurred
+                        && fact.Error == "Provider reported an error.") == 1);
                 Require(controlled && !deadline.IsCancellationRequested, mode + "-controlled-failure");
                 Require(effects == 0 && !agent.History().Events().Any(fact =>
                     fact.Kind is EventKind.ToolCalled or EventKind.ResponseEnded), mode + "-failed-fragments-have-no-effects");
                 // Reuse the same Agent and offering; no fixture-side conversation reset.
+                if (mode == "provider-error")
+                    await agent.PostAsync(new AgentInput(InputKind.Resume)).WaitAsync(deadline.Token);
                 turn = agent.SendAsync("Fresh turn after the failed stream.");
             }
             string answer = await turn.WaitAsync(deadline.Token);

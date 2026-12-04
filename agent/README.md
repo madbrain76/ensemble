@@ -1122,8 +1122,9 @@ existing malformed-envelope refusal; it required no product change.
 
 A local model server on a powered-down machine can be woken by the first request
 instead of failing it. Pass `--wake-on-lan aa:bb:cc:dd:ee:ff` (or set
-`EN_WAKE_ON_LAN`) with that provider's base URL. Ensemble probes the provider's
-TCP port and answers to ping first, so an awake host is never disturbed; only a
-host that answers neither receives a magic packet, after which the listener is
-awaited for up to 90 seconds. The MAC is validated at launch and never reaches
-provider input, History or logs.
+`EN_WAKE_ON_LAN`) with that provider's base URL. Ensemble sends a magic packet
+if the provider's TCP port is closed and waits up to 90 seconds by default for
+its listener. The MAC is validated at launch and never reaches provider input,
+History or logs. Add providers in **Settings → AI → Local providers** to give
+each local service its own wake settings and inference limit. See
+[multiple local providers](Examples/Gui/README.md#use-multiple-local-providers).

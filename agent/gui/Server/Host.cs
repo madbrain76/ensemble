@@ -631,6 +631,13 @@ public static partial class Gui
                 }
                 relayAgent = found;
             }
+            Agent selectedAgent = relayAgent;
+            if (http.Request.Query.TryGetValue("selected_agent", out var previous) && previous.Count == 1)
+            {
+                string address = previous[0] ?? "";
+                selectedAgent = (address.Length == 0 && agent.Address() is null
+                    ? agent : agent.Parent().FindAgentAddress(address)) ?? relayAgent;
+            }
             var manager = relayAgent.EnsureMcp();
             string relayID = AddressOf(relayAgent);
             using var socket = await http.WebSockets.AcceptWebSocketAsync();
@@ -704,8 +711,8 @@ public static partial class Gui
                         }
                     }
                 }
-                await relayAgent.WorkStatusAsync(lifetime.Token);
-                if (!Select(socket, queue, relayAgent)) return;
+                await selectedAgent.WorkStatusAsync(lifetime.Token);
+                if (!Select(socket, queue, selectedAgent)) return;
                 lock (gate)
                 {
                     connection = peers[socket];

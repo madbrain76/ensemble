@@ -3,9 +3,20 @@ namespace Ensemble;
 
 public sealed partial class Ensemble
 {
-    public partial Ensemble(TextWriter diagnostics, TextWriter? apiTrace, string? dataDirectory, bool agentDiagnostics)
+    public partial Ensemble(TextWriter diagnostics, TextWriter? apiTrace, string? dataDirectory,
+        bool agentDiagnostics, Uri? limitedInferenceEndpoint, int inferenceConcurrency)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
+        if (inferenceConcurrency < 0 || (inferenceConcurrency > 0 && limitedInferenceEndpoint is not
+            { IsAbsoluteUri: true, Scheme: "http" or "https" }))
+        {
+            throw new ArgumentException("An inference concurrency limit requires an absolute HTTP endpoint and a positive limit.");
+        }
+        if (inferenceConcurrency > 0)
+        {
+            inferenceLimits.Add(limitedInferenceEndpoint!.GetLeftPart(UriPartial.Authority),
+                (inferenceConcurrency, new SemaphoreSlim(inferenceConcurrency, inferenceConcurrency)));
+        }
         if (dataDirectory is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
@@ -15,6 +26,24 @@ public sealed partial class Ensemble
         this.diagnostics = diagnostics;
         this.apiTrace = apiTrace;
         agents = [];
+    }
+
+    internal partial async ValueTask<SemaphoreSlim?> AcquireInferenceSlotAsync(Uri endpoint, CancellationToken cancellation)
+    {
+        SemaphoreSlim? slots;
+        lock (ModelGraphGate)
+        {
+            slots = inferenceLimits.GetValueOrDefault(endpoint.GetLeftPart(UriPartial.Authority)).Slots;
+        }
+        if (slots is not null) await slots.WaitAsync(cancellation);
+        return slots;
+    }
+
+    internal partial ImmutableDictionary<string, int> InferenceLimits()
+    {
+        lock (ModelGraphGate)
+            return inferenceLimits.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.Limit,
+                StringComparer.OrdinalIgnoreCase);
     }
 
     public partial void AttachDiagnostics(TextWriter diagnostics, TextWriter? apiTrace)

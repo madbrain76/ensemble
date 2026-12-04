@@ -59,6 +59,12 @@ internal static class ModelConfigurationTests
                 Document.Replace("\"stream\":true", "\"stream\":true,\"stream\":false"),
                 Document.Replace("\"stream\":true", "\"stream\":true,\"media\":[\"image\",\"image\"]"),
                 Document.Replace("\"stream\":true", "\"stream\":true,\"media\":[\"magic\"]"),
+                Document.Replace("\"models\":", "\"wake_on_lan\":\"bad-mac\",\"models\":"),
+                Document.Replace("\"models\":", "\"wake_timeout_seconds\":45,\"models\":"),
+                Document.Replace("\"models\":", "\"wake_on_lan\":\"aa:bb:cc:dd:ee:ff\",\"wake_timeout_seconds\":601,\"models\":"),
+                Document.Replace("\"models\":", "\"inference_concurrency\":0,\"models\":"),
+                Document.Replace("\"models\":", "\"inference_concurrency\":1.5,\"models\":"),
+                Document.Replace("\"models\":", "\"inference_concurrency\":null,\"models\":"),
                 Document.Replace("4096", "0"),
                 Document.Replace("\"serving_context_tokens\":4096", "\"request_policy\":{\"max_output_tokens\":0}"),
                 Document.Replace("\"serving_context_tokens\":4096", "\"request_policy\":{\"max_output_tokens\":1.5}"),
@@ -92,12 +98,13 @@ internal static class ModelConfigurationTests
 
             // These documents parse successfully and fail only after some new graph
             // objects have been constructed. No previously owned object may change.
-            foreach (string fault in new[] { "binding", "address", "capacity", "model-duplicate", "vendor-duplicate", "policy" })
+            foreach (string fault in new[] { "binding", "address", "capacity", "model-duplicate", "vendor-duplicate", "policy", "inference-limit" })
             {
                 JsonObject document = JsonNode.Parse(Document)!.AsObject();
                 JsonArray vendors = document["vendors"]!.AsArray();
                 var first = vendors[0]!.AsObject();
                 first["id"] = "candidate";
+                first["endpoints"]![0]!["inference_concurrency"] = 1;
                 var later = first.DeepClone().AsObject();
                 later["id"] = "later";
                 var endpoint = later["endpoints"]![0]!;
@@ -109,6 +116,7 @@ internal static class ModelConfigurationTests
                     case "capacity": endpoint["models"]![0]!["serving_context_tokens"] = 300000; break;
                     case "model-duplicate": endpoint["models"]!.AsArray().Add(endpoint["models"]![0]!.DeepClone()); break;
                     case "vendor-duplicate": later["id"] = "candidate"; break;
+                    case "inference-limit": endpoint["inference_concurrency"] = 2; break;
                 }
                 vendors.Add(later);
                 Refuses(root, document.ToJsonString());
@@ -116,6 +124,8 @@ internal static class ModelConfigurationTests
                     && none.Endpoints().Length == 1 && root.ModelAuthentications().Length == 1
                     && ReferenceEquals(agent.Configuration(), original),
                     "Refused load rolls back only new subtrees and retains binding memberships: " + fault);
+                Check(root.AcquireInferenceSlotAsync(model.Parent().Address, CancellationToken.None).GetAwaiter().GetResult() is null,
+                    "A refused load must not leave a concurrency limit behind.");
             }
             JsonObject configured = JsonNode.Parse(Document)!.AsObject();
             configured["vendors"]![0]!["id"] = "policy";

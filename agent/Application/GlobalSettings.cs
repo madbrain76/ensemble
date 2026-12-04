@@ -117,15 +117,7 @@ public sealed partial class GlobalSettings
             var endpoint = offering.Parent();
             var authentication = endpoint.Authentication();
             authentication.ValidateEndpoint(endpoint.Address, endpoint.Surface);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            // Cooperating processes serialize read/modify/replace using this
-            // persistent lock-file name. Contention refuses; it is not a retry.
-            var options = new FileStreamOptions
-            {
-                Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None
-            };
-            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using var held = new FileStream(path + ".lock", options);
+            using var held = LockDocument();
             var document = ReadDocument();
             var defaults = document[FundingField] as JsonObject ?? new JsonObject();
             defaults[offering.Vendor().ID] = authentication.ID;
@@ -251,5 +243,16 @@ public sealed partial class GlobalSettings
             File.Move(temporary, path, overwrite: true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private partial FileStream LockDocument()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None
+        };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path + ".lock", options);
     }
 }

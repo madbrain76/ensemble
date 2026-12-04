@@ -140,6 +140,11 @@ public sealed partial class Engine
     {
         var message = root.GetProperty("choices")[0].GetProperty("message");
         var parts = new List<Part>();
+        var reasoning = ChatReasoning(JsonNode.Parse(message.GetRawText())!.AsObject());
+        if (reasoning is not null)
+        {
+            parts.Add(new OpaquePart(from, JsonSerializer.SerializeToElement(reasoning)));
+        }
         if (message.TryGetProperty("content", out var content))
         {
             if (content.ValueKind == JsonValueKind.String)
@@ -164,11 +169,6 @@ public sealed partial class Engine
             {
                 throw new FormatException("Invalid OpenAI content");
             }
-        }
-        var reasoning = ChatReasoning(JsonNode.Parse(message.GetRawText())!.AsObject());
-        if (reasoning is not null)
-        {
-            parts.Add(new OpaquePart(from, JsonSerializer.SerializeToElement(reasoning)));
         }
         if (message.TryGetProperty("tool_calls", out var calls))
         {

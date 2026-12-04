@@ -252,5 +252,7 @@ public static partial class Gui
         routes.MapGet("/peers/choices", (Func<HttpContext, IResult>)Choices);
         routes.MapPost("/peers/create", (Func<HttpContext, Task<IResult>>)(context => Change(context, "create")));
         routes.MapPost("/peers/delete", (Func<HttpContext, Task<IResult>>)(context => Change(context, "delete")));
+        if (source.Parent().GlobalSettings() is { } settings && settings.LocalProviderSettingsEnabled())
+            MapLocalProviders(routes, settings, Guard, stopping);
     }
 }

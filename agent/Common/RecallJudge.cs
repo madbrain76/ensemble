@@ -34,7 +34,7 @@ public sealed partial class Recaller
     // fallback, while the private judge deadline does. No History publication.
     internal partial Task<RecallAttachment?> SelectAsync(IEnumerable<RecallHit> hits,
         string query, Context context, RecallSettings settings,
-        CancellationToken cancellation = default);
+        CancellationToken cancellation = default, Action<TimeSpan>? observeModelWait = null);
 }
 
 internal static partial class RecallText

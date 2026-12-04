@@ -7,7 +7,10 @@ namespace Ensemble;
 /// or server health. No endpoint address or credential is exposed here.</summary>
 public sealed record ModelSelectionChoice(ModelIdentity Offering, string VendorLabel,
     string EndpointID, string Model, string Label, string Funding,
-    long? ServingContextTokens, long? AdvertisedContextTokens, bool Available);
+    long? ServingContextTokens, long? AdvertisedContextTokens, bool Available)
+{
+    public string? RouteLabel { get; init; }
+}
 
 /// <summary>A coherent display snapshot. A lost selection retains its last identity
 /// so a user can explicitly choose a replacement without a routing fallback.</summary>

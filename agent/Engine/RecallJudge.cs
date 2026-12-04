@@ -40,12 +40,10 @@ public sealed partial class Engine
     // The same documented capability rule governs ordinary and judge requests.
     private static partial void AddStreamingOptions(JsonObject request, Configuration config)
     {
-        // A curated row that documents streaming answers first; an unlisted model
-        // is nobody's knowledge but the endpoint's, so it is asked and the answer
-        // remembered. Gating on the table alone silently made every unlisted model
-        // buffer its whole reply, which reads as a GUI that never streams.
+        // Legacy Responses launches request streaming by default. Configured
+        // routes follow the selected offering's capability on every surface.
         if (!config.DisableStreaming && config.Vendor != Vendor.Gemini
-            && (config.Surface == Surface.Responses || MayStream(config)))
+            && ((config.Offering is null && config.Surface == Surface.Responses) || MayStream(config)))
         {
             request["stream"] = true;
             if (config.Surface == Surface.ChatCompletions)

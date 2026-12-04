@@ -1,5 +1,6 @@
 using Ensemble;
 using System.Collections.Immutable;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace EnsembleGui;
@@ -218,7 +219,17 @@ public static partial class Gui
                 {
                     lastAnswer = string.Concat(fact.Parts.OfType<TextPart>().Select(part => part.Text));
                 }
-                for (int i = 0; i < fact.Parts.Length; i++)
+                var partOrder = Enumerable.Range(0, fact.Parts.Length);
+                if (fact.Kind == EventKind.ResponseEnded)
+                {
+                    partOrder = partOrder.OrderBy(index => fact.Parts[index] is OpaquePart opaque
+                        && opaque.From.Surface == Surface.ChatCompletions
+                        && opaque.Data.ValueKind == JsonValueKind.Object
+                        && opaque.Data.TryGetProperty("type", out var kind)
+                        && kind.ValueKind == JsonValueKind.String
+                        && kind.GetString() is "chat_reasoning" or "reasoning_content" ? 0 : 1);
+                }
+                foreach (int i in partOrder)
                 {
                     if (!(ToolPane(fact.Parts[i]) ? toolWindow : chatWindow).Contains(fact.Seq)) continue;
                     // Historical logs have no parser IDs. Their event sequence
@@ -313,7 +324,12 @@ public static partial class Gui
                         ["type"] = "turn_ended", ["agent_id"] = agentID, ["seq"] = fact.Seq,
                         ["reason"] = fact.Reason,
                         ["text"] = fact.Reason == "completed" ? lastAnswer : "",
-                        ["error"] = fact.Reason == "completed" ? "" : fact.Reason
+                        ["error"] = fact.Reason == "completed" ? "" : fact.Reason,
+                        ["timing"] = fact.Timing is { } timing ? new JsonObject
+                        {
+                            ["total_ms"] = timing.TotalMilliseconds, ["model_ms"] = timing.ModelMilliseconds,
+                            ["tool_ms"] = timing.ToolMilliseconds, ["tool_count"] = timing.ToolCount
+                        } : null
                     });
                 calls.Clear();
                 lastAnswer = "";

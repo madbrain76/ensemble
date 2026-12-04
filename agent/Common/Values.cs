@@ -122,6 +122,7 @@ public sealed partial class Configuration
     // that must show it cannot drift from the validator that throws it.
     public const string WakeOnLanGuidance =
         "Wake-on-LAN MAC must be six hex bytes, such as aa:bb:cc:dd:ee:ff";
+    internal static partial string ValidateWakeSettings(string mac, int timeoutSeconds);
     // Which channels arrive live. Unselected content is still delivered complete
     // when the response settles, so this changes watching, never the answer.
     public readonly StreamChannel Streams;
@@ -285,6 +286,8 @@ public sealed partial class RedactedPart : Part
     public partial RedactedPart(string kind, long bytes, string reason, BlobRef? reference = null);
 }
 
+public sealed record TurnTiming(long TotalMilliseconds, long ModelMilliseconds, long ToolMilliseconds, int ToolCount);
+
 /// <summary>Value-like canonical fact. Payload fields are discriminated by Kind;
 /// the codec and History validate them before admission. Seq is assigned by History.</summary>
 public sealed partial class Event
@@ -293,6 +296,7 @@ public sealed partial class Event
     public readonly EventKind Kind;
     public readonly DateTimeOffset? Time;
     public readonly TimeSpan? ObservationDuration;
+    public readonly TurnTiming? Timing;
     public readonly Actor? Actor;
     public readonly ImmutableArray<Part> Parts;
     public readonly Provenance? From;
@@ -335,7 +339,7 @@ public sealed partial class Event
         Redaction? level = null, string reason = "", JobInfo? job = null,
         long responseID = 0, IEnumerable<int>? partIDs = null, IEnumerable<string>? toolReferences = null,
         MemoryEntry? memory = null, MemoryRetirement? retirement = null, string taskID = "",
-        CompressionLaunch? compression = null, CompressionOutcome? outcome = null, TimeSpan? observationDuration = null, WorkProductInfo? workProduct = null, DirectoryListing? directoryListing = null, FileEvidence? fileEvidence = null, SearchEvidence? searchEvidence = null, IEnumerable<PartSpan>? partSpans = null);
+        CompressionLaunch? compression = null, CompressionOutcome? outcome = null, TimeSpan? observationDuration = null, WorkProductInfo? workProduct = null, DirectoryListing? directoryListing = null, FileEvidence? fileEvidence = null, SearchEvidence? searchEvidence = null, IEnumerable<PartSpan>? partSpans = null, TurnTiming? timing = null);
     // Attach finalized parser identities without altering canonical parts.
     public partial Event WithDisplay(long responseID, IEnumerable<int> partIDs,
         IEnumerable<PartSpan>? partSpans = null);

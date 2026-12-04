@@ -795,20 +795,10 @@ public static partial class Gui
                 return false;
             }
             DateTimeOffset? expiry = DigestNonceExpiry(key, fields["nonce"], now);
-            if (expiry is null)
+            if (expiry is null || now >= expiry.Value)
             {
-                // The nonce is self-certifying, so this means the challenge did not come
-                // from this listener: the usual cause is a restart between prompt and
-                // retry, and a fresh challenge resolves it.
-                Explain(source, "the nonce was not issued by this listener");
-                Failed(source, now);
-                await ChallengeAsync(context, now, false);
-                return false;
-            }
-            if (now >= expiry.Value)
-            {
-                // A stale nonce is the browser reusing an old one, not a guess: it
-                // costs no failure credit, only a fresh challenge.
+                // The password proof passed. An expired nonce or one signed before
+                // a restart still requires a retry with the listener's new challenge.
                 await ChallengeAsync(context, now, true);
                 return false;
             }

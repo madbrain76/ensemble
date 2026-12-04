@@ -60,7 +60,7 @@ try
         }
         // The retired log flags are refused earlier with their own guidance, so they
         // are absent here: a typo must not be accepted as a legacy spelling.
-        if (flag is not ("--account" or "--agent-name" or "--base-url" or "--billing" or "--cache-lens" or "--codex-auth-file" or "--credentials-dir" or "--data-dir" or "--enable-web-search" or "--global-settings" or "--gui-auth-file" or "--gui-dir" or "--host" or "--model" or "--model-config" or "--port" or "--primary-skill" or "--process-read-paths" or "--prompt-cache-key" or "--public-origin" or "--effort" or "--reasoning-summary" or "--safe-mode" or "--sandbox" or "--save" or "--settings" or "--skills-dir" or "--startup-skills" or "--stream" or "--surface" or "--transcription" or "--transcription-key-file" or "--vendor" or "--wake-on-lan" or "--wake-timeout" or "--workspace") || i + 1 >= args.Length)
+        if (flag is not ("--account" or "--agent-name" or "--base-url" or "--billing" or "--cache-lens" or "--codex-auth-file" or "--credentials-dir" or "--data-dir" or "--enable-web-search" or "--global-settings" or "--gui-auth-file" or "--gui-dir" or "--host" or "--llm-concurrency" or "--model" or "--model-config" or "--port" or "--primary-skill" or "--process-read-paths" or "--prompt-cache-key" or "--public-origin" or "--effort" or "--reasoning-summary" or "--safe-mode" or "--sandbox" or "--save" or "--settings" or "--skills-dir" or "--startup-skills" or "--stream" or "--surface" or "--transcription" or "--transcription-key-file" or "--vendor" or "--wake-on-lan" or "--wake-timeout" or "--workspace") || i + 1 >= args.Length)
         {
             throw new LaunchFlagException("Unknown or incomplete GUI flag: " + flag);
         }
@@ -107,6 +107,22 @@ try
     if (transcription is not ("" or "off" or "openai-api-key"))
         throw new ArgumentException("Transcription must be off or openai-api-key");
     string endpoint = Selected("--base-url", "LLM_BASE_URL");
+    string concurrency = Selected("--llm-concurrency", "EN_LLM_CONCURRENCY");
+    int inferenceConcurrency = 0;
+    Uri? limitedInferenceEndpoint = null;
+    if (flags.ContainsKey("--llm-concurrency") || concurrency.Length != 0)
+    {
+        if (!int.TryParse(concurrency, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out inferenceConcurrency) || inferenceConcurrency < 1)
+        {
+            throw new LaunchFlagException("--llm-concurrency must be a positive whole number.");
+        }
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out limitedInferenceEndpoint)
+            || limitedInferenceEndpoint.Scheme is not ("http" or "https"))
+        {
+            throw new LaunchFlagException("--llm-concurrency requires an explicit HTTP base URL.");
+        }
+    }
     string sandboxRoot = Selected("--sandbox", "EN_SANDBOX_ROOT");
     // Explicit host policy, not a skill-declared or model-selected exception.
     // Keep null distinct from []: children inherit omission and may drop grants.
@@ -134,7 +150,8 @@ try
     string? restored = Application.RestoreGoHistory(container, Console.Error);
     if (restored is not null) Console.Out.WriteLine("Restored: " + restored);
     Console.Out.Flush();
-    app = new Application(Console.Error, dataDirectory: container, agentDiagnostics: true);
+    app = new Application(Console.Error, dataDirectory: container, agentDiagnostics: true,
+        limitedInferenceEndpoint: limitedInferenceEndpoint, inferenceConcurrency: inferenceConcurrency);
     try
     {
         hostLog = Path.Combine(app.DataDirectory(), "ensemble.log");
@@ -295,7 +312,7 @@ try
             // Reserve its vendor before loading: the file cannot replace it.
             var launchVendor = new ModelVendor(app, "host-launch", "Launch configuration");
             var launchEndpoint = new ModelEndpoint(launchVendor, "launch", config.BaseUrl,
-                config.Surface, launchBinding);
+                config.Surface, launchBinding, config.WakeOnLanMac, config.WakeTimeoutSeconds);
             string summary = config.ReasoningSummary;
             if (summary.Length == 0 && config.Surface == Surface.Responses
                 && !config.Features.ReasoningEfforts.IsDefaultOrEmpty)
@@ -312,6 +329,7 @@ try
         // restoration. This is additive; it does not rewrite launch policy.
         app.LoadModelConfiguration(modelDocument);
     }
+    globalSettings.LoadLocalProviders();
     // Account management changes the saved next-launch default, not this
     // immutable Configuration. No implicit credential location is searched.
     var agent = new Agent(app, config, name: agentName.Length == 0 ? "root" : agentName);

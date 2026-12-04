@@ -80,6 +80,14 @@ if (args.Length == 0 || args is ["--chat-reasoning-projection"])
             && projected["part"]!["text"]!.GetValue<string>() == "Readable once."
             && !projected.ToJsonString().Contains("PRIVATE-", StringComparison.Ordinal),
             "Chat reasoning projection must show readable text once and exclude replay-only metadata.");
+        var snapshot = new HistorySnapshot([], new Context(
+            [new Entry(2, Actor.Agent, [new TextPart("Earlier answer."), part], responseID: 1, partIDs: [7, 8])]), 2);
+        var restoredParts = Gui.Project(snapshot, "fixture").Frames
+            .Where(frame => frame["type"]!.GetValue<string>() == "part_final").ToArray();
+        Check(restoredParts.Select(frame => frame["part_id"]!.GetValue<string>())
+                .SequenceEqual([Gui.PartID("fixture", 1, 8), Gui.PartID("fixture", 1, 7)])
+            && restoredParts.Select(frame => frame["part"]!["type"]!.GetValue<string>()).SequenceEqual(["thinking", "text"]),
+            "Legacy Chat replay must show thinking before the answer with both identities intact.");
         Console.WriteLine("PASS Chat reasoning display excludes native replay metadata");
     }
     finally { reasoningRoot.Destroy(); }
@@ -93,6 +101,11 @@ if (args is ["--artifact-renderer-fixture", var rendererDirectory])
 if (args is ["--configured-model-fixture", var fixtureDirectory])
 {
     await ConfiguredModelTests.RunAsync(fixtureDirectory);
+    return;
+}
+if (args is ["--local-provider-fixture", var localProviderDirectory])
+{
+    await ConfiguredModelTests.RunAsync(localProviderDirectory, localProviderFixture: true);
     return;
 }
 if (args is ["--peer-controls-tests"])

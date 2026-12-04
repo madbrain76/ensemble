@@ -457,8 +457,14 @@ public sealed partial class Engine
                     state.Blocks.Add(id, new JsonObject { ["type"] = "content", ["text"] = "" });
                 }
                 var block = state.Blocks[id];
-                block["text"] = String(block, "text") + text;
-                emit(new Chunk(id, ChunkKind.Reply, Text: text));
+                string previous = String(block, "text");
+                string combined = previous + text;
+                block["text"] = combined;
+                if (text.Length > 0 && !string.IsNullOrWhiteSpace(combined))
+                {
+                    string visible = string.IsNullOrWhiteSpace(previous) ? combined : text;
+                    emit(new Chunk(id, ChunkKind.Reply, Text: visible));
+                }
             }
             if (delta["tool_calls"] is not JsonArray tools)
             {
@@ -593,9 +599,8 @@ public sealed partial class Engine
         }
 
         var message = new JsonObject();
-        // This is native OpenAI's completed-message order, not arrival order.
-        // The independent ID list preserves the mapping across that projection.
-        foreach (string field in new[] { "content", "chat_reasoning" })
+        // Match ParseOpenAI's part order while keeping each live ID attached.
+        foreach (string field in new[] { "chat_reasoning", "content" })
         {
             foreach (var (id, block) in state.Blocks.Where(pair => String(pair.Value, "type") == field))
             {

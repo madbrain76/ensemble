@@ -278,10 +278,12 @@ public sealed partial class Engine
         Usage? completedUsage = null;
         try
         {
-            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
+            var slot = await Parent().Parent().AcquireInferenceSlotAsync(request.RequestUri!, cancellation);
+            HttpResponseMessage? response = null;
             ParsedResponse parsed;
             try
             {
+                response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
                 if (config.Billing == BillingMode.ChatGptPlan
                     && response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 {
@@ -318,7 +320,8 @@ public sealed partial class Engine
             }
             finally
             {
-                response.Dispose();
+                try { response?.Dispose(); }
+                finally { slot?.Release(); }
             }
             var completed = parsed.Events.FirstOrDefault(fact => fact.Kind == EventKind.ResponseEnded);
             completedUsage = completed?.Usage;

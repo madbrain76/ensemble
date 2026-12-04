@@ -85,12 +85,14 @@ public sealed partial class Agent
         string instructions, RecallSettings settings, CancellationToken cancellation)
     {
         Mail completion;
+        TimeSpan modelWait = TimeSpan.Zero;
         try
         {
             var recaller = Recaller();
             double floor = settings.DisableJudge ? settings.MinScore : 0.5;
             var hits = RecallText.Available(recaller.Search(query, floor, cancellation), context, instructions);
-            var attachment = await recaller.SelectAsync(hits, query, context, settings, cancellation);
+            var attachment = await recaller.SelectAsync(hits, query, context, settings, cancellation,
+                elapsed => modelWait = elapsed);
             // Keep judge order and only identities whose content actually fit.
             // A capped attachment still binds the full source for the actor's
             // final check, without reconstructing source from quoted output.
@@ -103,7 +105,7 @@ public sealed partial class Agent
         {
             completion = new Mail(MailKind.RecallDone, RecallTurn: turn, Error: error);
         }
-        mailbox.Writer.TryWrite(completion);
+        mailbox.Writer.TryWrite(completion with { WorkDuration = modelWait });
     }
 
     private partial void ReceiveRecall(Mail message)

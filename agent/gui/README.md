@@ -295,6 +295,8 @@ turns on automatically when that file exists; delete it, or run `auth-reset` to
 replace the credential. Pass `--gui-auth-file` to keep the verifier somewhere
 other than `<data-dir>/gui-auth.json`. Repeated failures from one address back
 off exponentially, and accepted nonces are replay-protected for five minutes.
+After a restart, a browser that presents valid credentials with a cached nonce
+receives a fresh Digest challenge marked stale so it can retry automatically.
 
 ## Listening beyond this machine
 

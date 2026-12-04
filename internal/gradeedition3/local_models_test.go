@@ -15,7 +15,7 @@ import (
 
 func TestLocalModelReceipt(t *testing.T) {
 	names := localModelCheckNames()
-	if len(names) != 126 {
+	if len(names) != 130 {
 		t.Fatal(len(names))
 	}
 	encode := func(checks []string) []byte {

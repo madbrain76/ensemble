@@ -36,7 +36,7 @@ static class ConfiguredModelTests
         }
     }
 
-    public static async Task RunAsync(string? fixtureDirectory = null)
+    public static async Task RunAsync(string? fixtureDirectory = null, bool localProviderFixture = false)
     {
         string directory = Directory.CreateTempSubdirectory("ensemble-model-gui-").FullName;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(fixtureDirectory is null ? 30 : 90));
@@ -48,6 +48,7 @@ static class ConfiguredModelTests
         {
             string globalPath = Path.Combine(directory, "global.json");
             var globalSettings = new GlobalSettings(root, globalPath);
+            if (localProviderFixture) globalSettings.LoadLocalProviders();
             var auth = new ModelAuthentication(root, "none");
             var vendor = new ModelVendor(root, "local", "Local inference");
             var a = new Model(new ModelEndpoint(vendor, "a", "http://127.0.0.1:1",
@@ -96,11 +97,25 @@ static class ConfiguredModelTests
                     }
                     await Task.Delay(20, token);
                 }
-                Check(ReferenceEquals(agent.SelectedModel(), b), "Browser did not recover to the second offering");
                 var recovered = root.FindAgent("stopped-peer")
                     ?? throw new InvalidOperationException("Browser did not restore the stopped peer.");
-                Check(ReferenceEquals(recovered.SelectedModel(), b)
-                    && JsonCodec.Text(recovered.History().View().Dialogue.SelectMany(entry => entry.Parts))
+                if (localProviderFixture)
+                {
+                    Check(agent.SelectedModel()?.Vendor().Label == "GPU one"
+                        && agent.Configuration().BaseUrl == "http://127.0.0.1:4"
+                        && agent.Configuration().WakeOnLanMac == "02:00:00:00:00:11",
+                        "The viewer did not retain its own local provider.");
+                    Check(recovered.SelectedModel()?.Vendor().Label == "GPU two"
+                        && recovered.Configuration().BaseUrl == "http://127.0.0.1:5"
+                        && recovered.Configuration().WakeOnLanMac == "02:00:00:00:00:22",
+                        "The peer did not restore its independent local provider.");
+                }
+                else
+                {
+                    Check(ReferenceEquals(agent.SelectedModel(), b), "Browser did not recover to the second offering");
+                    Check(ReferenceEquals(recovered.SelectedModel(), b), "Browser did not restore the peer's model.");
+                }
+                Check(JsonCodec.Text(recovered.History().View().Dialogue.SelectMany(entry => entry.Parts))
                         .Contains("Saved peer conversation"), "Browser did not restore the peer's model and conversation.");
                 Check(recovered.History().Events().All(value => value.Kind != EventKind.RequestSent),
                     "Peer recovery initiated inference.");

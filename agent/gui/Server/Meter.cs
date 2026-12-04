@@ -51,6 +51,7 @@ public static partial class Gui
                 ["offering"] = JsonCodec.WriteModelIdentity(choice.Offering),
                 ["vendor"] = choice.VendorLabel, ["endpoint"] = choice.EndpointID,
                 ["model"] = choice.Model, ["label"] = choice.Label,
+                ["route_label"] = choice.RouteLabel,
                 ["funding"] = choice.Funding,
                 ["serving_context_tokens"] = choice.ServingContextTokens,
                 ["advertised_context_tokens"] = choice.AdvertisedContextTokens,

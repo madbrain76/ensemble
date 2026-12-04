@@ -51,9 +51,15 @@ public sealed partial class ModelEndpoint
     public readonly string ID;
     public readonly Uri Address;
     public readonly Surface Surface;
+    public readonly string WakeOnLanMac;
+    public readonly int WakeTimeoutSeconds;
 
     public partial ModelEndpoint(ModelVendor parent, string id, string address, Surface surface,
         ModelAuthentication authentication);
+    public partial ModelEndpoint(ModelVendor parent, string id, string address, Surface surface,
+        ModelAuthentication authentication, string wakeOnLanMac,
+        int wakeTimeoutSeconds = Configuration.DefaultWakeTimeoutSeconds);
+    internal static partial Uri ParseAddress(string address);
     public partial ModelVendor Parent();
     public partial ImmutableArray<Model> Models();
     internal partial void AddModel(Model child);

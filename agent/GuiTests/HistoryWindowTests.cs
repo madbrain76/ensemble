@@ -151,6 +151,20 @@ static class HistoryWindowTests
                 && window.GetProperty("part_ids").EnumerateArray().Any(id => id.GetString() == newestTool),
                 "Heavy live chat traffic evicted tool history.");
             socket.Abort();
+            using var reconnect = new ClientWebSocket();
+            await reconnect.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/ws?selected_agent=parent%2Fchild"), stop.Token);
+            var identity = await Read(reconnect, "connection", stop.Token);
+            replay = await Read(reconnect, "replay", stop.Token);
+            Check(identity.GetProperty("relay_agent_id").GetString() == "parent"
+                && replay.GetProperty("agent_id").GetString() == "parent/child",
+                "Reconnect did not preserve the display selection and independent relay identity.");
+            reconnect.Abort();
+            using var missing = new ClientWebSocket();
+            await missing.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/ws?selected_agent=missing"), stop.Token);
+            replay = await Read(missing, "replay", stop.Token);
+            Check(replay.GetProperty("agent_id").GetString() == "parent",
+                "A missing remembered Agent prevented fallback to the mounted Agent.");
+            missing.Abort();
         }
         finally
         {

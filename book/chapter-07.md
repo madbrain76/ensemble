@@ -72,6 +72,11 @@ A browser can miss progress. It may disconnect during a response, reconnect
 after completion, or simply consume its bounded queue too slowly. A list of
 recent observations cannot reconstruct completed history reliably.
 
+Remember the last server-acknowledged display selection in tab-local session
+storage. A reconnect can request that Agent for its initial replay. Keep the
+display selection independent of the browser relay's owner, and fall back to
+the relay Agent when the saved selection is no longer available.
+
 Use two sources:
 
 1. **Recorded facts:** finalized response parts, human messages, tool admission
@@ -237,6 +242,11 @@ recorded value; never start a live counter on a retained running result. Invalid
 or absent timing metadata cannot become zero, current time or an inferred value.
 Test rerender, snapshot-only replay, exact timestamp detail and the distinction
 between an untimed draft and its finalized card.
+
+Record the elapsed split on the completed turn. The Agent measures model waits
+and foreground tool observations with a monotonic clock. Pauses and retry delays
+can contribute to total elapsed time without contributing to either wait.
+Live display and replay use the recorded split from the terminal fact.
 
 ### Offer controls consume typed facts
 

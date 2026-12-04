@@ -34,6 +34,8 @@ public sealed partial class Configuration
             Model = model.Name;
             ResolvedModel = model.Name;
             BaseUrl = endpoint.Address.AbsoluteUri.TrimEnd('/');
+            WakeOnLanMac = endpoint.WakeOnLanMac;
+            WakeTimeoutSeconds = endpoint.WakeTimeoutSeconds;
             ApiKey = "";
             Billing = binding.Kind switch
             {
@@ -63,16 +65,7 @@ public sealed partial class Configuration
         PromptCacheKey = requestPolicy.PromptCacheKey;
         ReasoningEffort = requestPolicy.ReasoningEffort;
         ReasoningSummary = requestPolicy.ReasoningSummary == "off" ? "" : requestPolicy.ReasoningSummary;
-        // Which provider host has to boot is a fact about the machine, not about
-        // the route, so a wake setting survives an offering switch exactly as it
-        // survives a sandbox narrowing.
-        WakeOnLanMac = policy.WakeOnLanMac;
-        WakeTimeoutSeconds = policy.WakeTimeoutSeconds;
-        // Live delivery selection belongs to the launch, exactly as the wake
-        // address does, so an offering switch must carry it. Dropping it here
-        // left the selection unset, which the streaming path reads as "watch no
-        // channel": the answer still arrived complete, but nothing appeared until
-        // the turn settled, which the operator experienced as a stalled model.
+        // Live delivery selection belongs to the Agent and survives a route change.
         Streams = policy.Streams;
         // Capability resolved through the model graph is an operator declaration,
         // authoritative in both directions. Only an ad-hoc launch model earns

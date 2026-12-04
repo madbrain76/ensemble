@@ -169,6 +169,7 @@ public sealed partial class Engine
                 ["max_tokens"] = 1,
                 ["stream"] = false
             };
+        SemaphoreSlim? slot = null;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post,
@@ -176,6 +177,7 @@ public sealed partial class Engine
             Authorize(request, config);
             request.Content = new StringContent(JsonSerializer.Serialize(body),
                 Encoding.UTF8, "application/json");
+            slot = await Parent().Parent().AcquireInferenceSlotAsync(request.RequestUri!, cancellation);
             using var response = await http.SendAsync(request, cancellation);
             string text = await response.Content.ReadAsStringAsync(cancellation);
             if (response.IsSuccessStatusCode)
@@ -195,6 +197,10 @@ public sealed partial class Engine
         catch (Exception)
         {
             return null; // Unreachable is not the same as refused.
+        }
+        finally
+        {
+            slot?.Release();
         }
     }
 

@@ -191,14 +191,15 @@
                 group.append(option);
             }
             const shown = new Set((choices.preferred_models || []).filter(choice => choice.enabled).map(choice =>
-                `${choice.vendor}:${choice.model || choice.preference.model}`));
+                `${choice.preference.vendor}:${choice.preference.model}`));
             for (const choice of choices.configured_models || []) {
-                const identity = `${choice.vendor}:${choice.model}`;
+                const identity = `${choice.offering.vendor}:${choice.model}`;
                 if (shown.has(identity)) continue;
                 // An unresolved group must leave exact routes available for recovery.
                 const key = `offering:${offerings.size}`;
                 offerings.set(key, choice.offering);
-                const option = new Option(choice.label, key);
+                const label = choice.route_label ? `${choice.label} · ${choice.route_label}` : choice.label;
+                const option = new Option(label, key);
                 option.dataset.offeringKey = key;
                 option.disabled = !choice.enabled;
                 model.add(option);

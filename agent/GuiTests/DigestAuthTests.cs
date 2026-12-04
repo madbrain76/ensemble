@@ -411,6 +411,15 @@ static class DigestAuthTests
         Check(stale.Response.StatusCode == 401
             && stale.Response.Headers.WWWAuthenticate.ToString().Contains("stale=true"),
             "a spent nonce was not answered with a stale challenge");
+        string previousNonce = Gui.DigestNonce(RandomNumberGenerator.GetBytes(32), now);
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var afterRestart = Send(Answer("ensemble", "Ensemble", "s3cret", "GET", "/x",
+                previousNonce)).GetAwaiter().GetResult();
+            Check(afterRestart.Response.StatusCode == 401
+                && afterRestart.Response.Headers.WWWAuthenticate.ToString().Contains("stale=true"),
+                "valid credentials with a nonce from before restart did not get a stale challenge");
+        }
         // Reusing one accepted answer is a replay, and unlike staleness it is a
         // failure: it must not be admitted twice.
         string live = Gui.DigestNonce(key, now);
@@ -426,8 +435,7 @@ static class DigestAuthTests
         Check(second.Response.StatusCode == 401
             && !second.Response.Headers.WWWAuthenticate.ToString().Contains("stale=true"),
             "a replay was answered like a stale nonce");
-        // Staleness alone must not build toward the slowdown: three spent nonces
-        // still leave the address able to authenticate immediately.
+        // Expired and pre-restart nonces must leave the address able to authenticate immediately.
         var fresh = new DefaultHttpContext();
         fresh.Connection.RemoteIpAddress = IPAddress.Loopback;
         fresh.Request.Method = "GET";
@@ -501,15 +509,14 @@ static class DigestAuthTests
         var beforeSwap = await Ask();
         var stale = await Ask(Answer("ensemble", "Ensemble", second, "GET", "/",
             staleNonce));
-        Check(stale.Status == HttpStatusCode.Unauthorized,
-            "a nonce issued before the verifier swap was still honoured");
+        Check(stale.Status == HttpStatusCode.Unauthorized && stale.Challenge.Contains("stale=true"),
+            "a request with the new password and a nonce from before the swap did not get a stale challenge");
         var old = await Ask(Answer("ensemble", "Ensemble", first, "GET", "/",
             Nonce(beforeSwap.Challenge)));
-        Check(old.Status == HttpStatusCode.Unauthorized,
-            "the retired password still opened the listener");
-        var next = await Ask();
+        Check(old.Status == HttpStatusCode.Unauthorized && !old.Challenge.Contains("stale=true"),
+            "the retired password was treated as valid credentials");
         var renewed = await Ask(Answer("ensemble", "Ensemble", second, "GET", "/",
-            Nonce(next.Challenge)));
+            Nonce(stale.Challenge)));
         Check(renewed.Status == HttpStatusCode.OK,
             "the reset password was refused without restarting the listener: "
                 + renewed.Status + " " + renewed.Challenge);

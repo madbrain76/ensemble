@@ -83,6 +83,10 @@ const PLAN = {
         host: (context) => ['--configured-model-fixture', context.dir], waitFor: 'ready.json',
         stopFile: 'stop', inputs: (context) => ({ args: [context.dir] }),
     },
+    'local-providers.cjs': {
+        host: (context) => ['--local-provider-fixture', context.dir], waitFor: 'ready.json',
+        stopFile: 'stop', inputs: (context) => ({ args: [context.dir] }),
+    },
     'advanced-artifact-figures.cjs': {
         host: (context) => ['--artifact-renderer-fixture', context.dir], waitFor: 'url',
         stopFile: 'stop',

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 
 namespace Ensemble;
 
@@ -34,6 +35,7 @@ public sealed partial class Agent
     private partial async Task AutomaticWorker(ImmutableArray<(McpToolDefinition Definition, Job Job)> jobs,
         CancellationToken cancellation)
     {
+        long started = Stopwatch.GetTimestamp();
         try
         {
             var results = ImmutableArray.CreateBuilder<AutomaticResult>();
@@ -42,11 +44,13 @@ public sealed partial class Agent
                 var result = await item.Job.CompletionAsync(cancellation);
                 results.Add(new AutomaticResult(item.Definition, result));
             }
-            mailbox.Writer.TryWrite(new Mail(MailKind.AutomaticDone, AutomaticResults: results.ToImmutable()));
+            mailbox.Writer.TryWrite(new Mail(MailKind.AutomaticDone, AutomaticResults: results.ToImmutable(),
+                WorkDuration: Stopwatch.GetElapsedTime(started)));
         }
         catch (Exception error)
         {
-            mailbox.Writer.TryWrite(new Mail(MailKind.AutomaticDone, Error: error));
+            mailbox.Writer.TryWrite(new Mail(MailKind.AutomaticDone, Error: error,
+                WorkDuration: Stopwatch.GetElapsedTime(started)));
         }
     }
 

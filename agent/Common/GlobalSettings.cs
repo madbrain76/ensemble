@@ -45,6 +45,7 @@ public sealed partial class GlobalSettings
     private partial Ensemble RequireOwner();
     private partial JsonObject ReadDocument();
     private partial void WriteDocument(JsonObject document);
+    private partial FileStream LockDocument();
     private static partial ImmutableDictionary<string, string> ReadFunding(JsonObject document);
     private static partial void ValidateDocument(JsonObject document);
 }

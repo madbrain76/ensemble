@@ -70,19 +70,7 @@ public sealed partial class Configuration
         EnableWebSearch = enableWebSearch;
         ArgumentNullException.ThrowIfNull(sandboxRoot);
         SandboxRoot = sandboxRoot;
-        ArgumentNullException.ThrowIfNull(wakeOnLanMac);
-        // Validate the address now: a typo must stop the launch instead of turning
-        // every request into a wake that silently never reaches a sleeping host.
-        if (wakeOnLanMac.Trim().Length != 0 && !Engine.TryWakeMac(wakeOnLanMac, out _))
-        {
-            throw new ArgumentException(WakeOnLanGuidance);
-        }
-        WakeOnLanMac = wakeOnLanMac.Trim();
-        // A zero or negative window would give up before the card has even had a
-        // chance to answer, and an unbounded one could hold a turn forever.
-        ArgumentOutOfRangeException.ThrowIfLessThan(wakeTimeoutSeconds, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(wakeTimeoutSeconds,
-            MaximumWakeTimeoutSeconds);
+        WakeOnLanMac = ValidateWakeSettings(wakeOnLanMac, wakeTimeoutSeconds);
         WakeTimeoutSeconds = wakeTimeoutSeconds;
         if (processReadPaths is { } paths)
         {
@@ -184,6 +172,19 @@ public sealed partial class Configuration
         DisableStreaming = disableStreaming;
         Streams = Engine.ParseStream(stream);
         ResolvedModel = string.IsNullOrEmpty(resolvedModel) ? model : resolvedModel;
+    }
+
+    internal static partial string ValidateWakeSettings(string mac, int timeoutSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(mac);
+        string trimmed = mac.Trim();
+        if (trimmed.Length != 0 && !Engine.TryWakeMac(trimmed, out _))
+        {
+            throw new ArgumentException(WakeOnLanGuidance);
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(timeoutSeconds, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(timeoutSeconds, MaximumWakeTimeoutSeconds);
+        return trimmed;
     }
 
     internal partial Configuration(Configuration source, bool safeMode, bool enableWebSearch, string sandboxRoot,
@@ -449,7 +450,7 @@ public sealed partial class Event
         string error, long redactFrom, long redactTo, Redaction? level, string reason, JobInfo? job,
         long responseID, IEnumerable<int>? partIDs, IEnumerable<string>? toolReferences,
         MemoryEntry? memory, MemoryRetirement? retirement, string taskID,
-        CompressionLaunch? compression, CompressionOutcome? outcome, TimeSpan? observationDuration, WorkProductInfo? workProduct, DirectoryListing? directoryListing, FileEvidence? fileEvidence, SearchEvidence? searchEvidence, IEnumerable<PartSpan>? partSpans)
+        CompressionLaunch? compression, CompressionOutcome? outcome, TimeSpan? observationDuration, WorkProductInfo? workProduct, DirectoryListing? directoryListing, FileEvidence? fileEvidence, SearchEvidence? searchEvidence, IEnumerable<PartSpan>? partSpans, TurnTiming? timing)
     {
         if (!Enum.IsDefined(kind) || (actor.HasValue && !Enum.IsDefined(actor.Value)))
         {
@@ -485,6 +486,14 @@ public sealed partial class Event
             throw new ArgumentException("Observation duration requires a returned tool observation");
         }
         ObservationDuration = observationDuration;
+        if (timing is not null && (kind != EventKind.TurnEnded || timing.ToolCount < 0
+            || timing.TotalMilliseconds < 0 || timing.ModelMilliseconds < 0 || timing.ToolMilliseconds < 0
+            || timing.ModelMilliseconds > timing.TotalMilliseconds
+            || timing.ToolMilliseconds > timing.TotalMilliseconds - timing.ModelMilliseconds))
+        {
+            throw new ArgumentException("Invalid turn timing.");
+        }
+        Timing = timing;
         Kind = kind;
         Seq = seq;
         Time = time;
@@ -556,13 +565,13 @@ public sealed partial class Event
         }
     }
 
-    public partial Event Numbered(long seq, DateTimeOffset time) => new(Kind, seq, time, Actor, Parts, From, Usage, CallID, Name, Args, IsError, Error, RedactFrom, RedactTo, Level, Reason, Job, ResponseID, PartIDs, ToolReferences, Memory, Retirement, TaskID, Compression, Outcome, ObservationDuration, WorkProduct, DirectoryListing, FileEvidence, SearchEvidence, PartSpans);
+    public partial Event Numbered(long seq, DateTimeOffset time) => new(Kind, seq, time, Actor, Parts, From, Usage, CallID, Name, Args, IsError, Error, RedactFrom, RedactTo, Level, Reason, Job, ResponseID, PartIDs, ToolReferences, Memory, Retirement, TaskID, Compression, Outcome, ObservationDuration, WorkProduct, DirectoryListing, FileEvidence, SearchEvidence, PartSpans, Timing);
 
     public partial Event WithDisplay(long responseID, IEnumerable<int> partIDs,
         IEnumerable<PartSpan>? partSpans) =>
         new(Kind, Seq, Time, Actor, Parts, From, Usage, CallID, Name, Args,
             IsError, Error, RedactFrom, RedactTo, Level, Reason, Job, responseID, partIDs, ToolReferences, Memory, Retirement, TaskID, Compression, Outcome, ObservationDuration, WorkProduct, DirectoryListing, FileEvidence, SearchEvidence,
-            partSpans ?? PartSpans);
+            partSpans ?? PartSpans, Timing);
 }
 public sealed partial class Entry
 {

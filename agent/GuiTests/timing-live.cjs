@@ -48,8 +48,7 @@ const READ = `(id) => {
         const page = await (await browser.newContext()).newPage();
         page.on('pageerror', (error) => errors.push(String(error)));
         await page.goto(base, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => typeof handle === 'function'
-            && typeof beginTurn === 'function');
+        await page.waitForFunction(() => typeof handle === 'function');
 
         // A running turn sends only deltas, so while a part is arriving there is
         // no honest clock and no honest duration: the measurement belongs to the
@@ -62,14 +61,18 @@ const READ = `(id) => {
                 chunk: 'working on it', kind: 'text' });
             const part = eval(read);
             const streaming = part('answer');
-            beginTurn();
             handle({ type: 'part_delta', agent_id: 'root', part_id: 'answer',
                 chunk: ' some more', kind: 'text' });
-            handle({ type: 'agent_state', agent_id: 'root', state: 'inflight' });
-            await new Promise((wait) => setTimeout(wait, 260));
+            handle({ type: 'agent_state', agent_id: 'root', state: 'paused' });
             handle({ type: 'agent_state', agent_id: 'root', state: 'idle' });
+            const earlySummary = document.querySelector('.turn-timing');
+            handle({ type: 'turn_ended', agent_id: 'other%20agent',
+                timing: { total_ms: 1000, model_ms: 1000, tool_ms: 0, tool_count: 0 } });
+            const foreignSummary = document.querySelector('.turn-timing');
+            handle({ type: 'turn_ended', agent_id: 'root',
+                timing: { total_ms: 3200, model_ms: 1800, tool_ms: 900, tool_count: 1 } });
             const summary = document.querySelector('.turn-timing');
-            return { streaming, settled: part('answer'),
+            return { streaming, settled: part('answer'), earlySummary: !!earlySummary, foreignSummary: !!foreignSummary,
                 summary: summary ? summary.textContent.replace(/\s+/g, ' ').trim() : '' };
         }, READ);
 
@@ -84,33 +87,10 @@ const READ = `(id) => {
             `a tab-measured span names its own source: ${live.settled.durationTitle}`);
         check(live.settled.stamp === null,
             'a live part invents no recorded instant, because no frame supplied one');
-        check(/Total (?!0\.0s)\d/.test(live.summary) && /Model (?!0\.0s)\d/.test(live.summary),
-            `the closed turn reports a measured split, not zeros: ${live.summary}`);
-
-        // A sibling Agent's state must not close this Agent's turn.
-        const isolation = await page.evaluate(() => {
-            agentID = 'root';
-            cards.clear();
-            beginTurn();
-            handle({ type: 'part_delta', agent_id: 'root', part_id: 'x', chunk: 'hi', kind: 'text' });
-            handle({ type: 'agent_state', agent_id: 'other%20agent', state: 'idle' });
-            return { active: turn.active };
-        });
-        check(isolation.active === true,
-            "another Agent's idle frame does not close this Agent's turn");
-
-        // A turn that ends before any live output must not claim a measurement.
-        const early = await page.evaluate(() => {
-            agentID = 'root';
-            cards.clear();
-            document.querySelectorAll('.turn-timing').forEach((node) => node.remove());
-            beginTurn();
-            handle({ type: 'agent_state', agent_id: 'root', state: 'paused' });
-            handle({ type: 'agent_state', agent_id: 'root', state: 'inputpending' });
-            return { active: turn.active };
-        });
-        check(early.active === true,
-            'a turn that never produced output is not reported as finished at zero');
+        check(!live.earlySummary && !live.foreignSummary,
+            'pause, idle and another Agent finishing do not settle this turn');
+        check(live.summary === 'Total 3.2s · Model 1.8s · Tools (1) 0.9s · Other 0.5s',
+            `the closed turn uses the server's exact split: ${live.summary}`);
 
         // The complaint that produced the clock rule: a replayed transcript stamped
         // itself with the moment the tab opened. Every reading the page could take
@@ -140,7 +120,7 @@ const READ = `(id) => {
             const part = eval(read);
             const out = { reply: part('rec-reply'), result: part('rec-result'),
                 plain: part('rec-plain'), iso,
-                want: new Date(iso).toLocaleTimeString() };
+                want: new Date(iso).toLocaleString() };
             Date.now = realNow;
             return out;
         }, READ);

@@ -17,7 +17,12 @@ internal static class RecordedTimeTests
         ]);
         var started = new Event(EventKind.ToolStarted, seq: 3, time: time.AddSeconds(2),
             callID: "call", name: "read_file", args: call.Args);
-        var projection = Gui.Project(new HistorySnapshot([started], context, 4), "agent");
+        var ended = new Event(EventKind.TurnEnded, seq: 5, time: time.AddSeconds(4), reason: "completed",
+            timing: new TurnTiming(4000, 2100, 1700, 1));
+        var projection = Gui.Project(new HistorySnapshot([started, ended], context, 5), "agent");
+        var timing = projection.Frames.Single(frame => frame["type"]!.GetValue<string>() == "turn_ended")["timing"];
+        if (timing?["model_ms"]?.GetValue<long>() != 2100 || timing["tool_ms"]?.GetValue<long>() != 1700)
+            throw new Exception("Replay lost the recorded model and tool split.");
         foreach (var frame in projection.Frames.Where(frame => frame["type"]!.GetValue<string>() is
             "part_final" or "tool_dispatched" or "tool_finished"))
         {

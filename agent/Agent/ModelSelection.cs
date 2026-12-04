@@ -58,7 +58,12 @@ public sealed partial class Agent
                             }
                             choices.Add(new ModelSelectionChoice(model.Identity(), vendor.Label,
                                 endpoint.ID, model.Name, model.Label, funding,
-                                model.ServingContextTokens, model.Features.ContextWindow, selectable));
+                                model.ServingContextTokens, model.Features.ContextWindow, selectable)
+                            {
+                                RouteLabel = endpoint.authentication?.ID == GlobalSettings.LocalProviderBinding
+                                    ? vendor.Label
+                                    : endpoint.WakeOnLanMac.Length != 0 ? endpoint.ID : null
+                            });
                         }
                     }
                 }

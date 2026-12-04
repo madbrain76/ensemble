@@ -36,7 +36,7 @@ assert(!['8088', '8089', '8090'].includes(new URL(base).port));
         assert.equal(await page.locator('[data-part-id="timing-text"] .recorded-time').count(), 0, 'draft must not acquire browser time');
         const stamp = page.locator('[data-part-id="timing-result"] .recorded-time');
         assert.equal(await stamp.getAttribute('datetime'), recorded, 'original timestamp must survive display');
-        assert.equal(await stamp.textContent(), await page.evaluate(recorded => new Date(recorded).toLocaleTimeString(), recorded), 'stamp shows the localized time of day');
+        assert.equal(await stamp.textContent(), await page.evaluate(recorded => new Date(recorded).toLocaleString(), recorded), 'stamp shows the localized date and time');
         assert((await stamp.getAttribute('title')).includes(recorded));
         assert.equal(await page.locator('[data-part-id="timing-call"] .recorded-time').getAttribute('datetime'), recorded, 'dispatch must not overwrite original call time');
         const duration = page.locator('[data-part-id="timing-result"] .observation-duration');

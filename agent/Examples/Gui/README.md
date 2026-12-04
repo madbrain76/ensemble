@@ -78,6 +78,93 @@ Another tab can explicitly unpause while a cause remains unchanged. Speech error
 settle the queue just like completion; cancelled utterance callbacks are ignored.
 The silent visibility wakeup is separate from the narration queue.
 
+## Turn timing and tab selection
+
+The chat transcript shows each recorded message's local date and time. The
+latest completed turn shows elapsed time from when the Agent queues the turn,
+time waiting for model requests, and time spent observing tools. Model time
+includes waiting for an inference slot. Other time can include pauses, retry
+backoff, and local preparation. The journal retains the measured split for
+replay, so reloading does not recalculate it from browser traffic.
+
+Each browser tab remembers its selected Agent through reconnects and reloads.
+If that Agent is unavailable, the tab falls back to the Agent it connected to.
+
+## Use multiple local providers
+
+Open **Settings → AI → Local providers**. Add each provider's name, base URL,
+API format, and exact server model names. Enter the provider's Wake-on-LAN MAC and
+its concurrency limit when needed. The form creates unauthenticated local routes
+and saves them in the host's global settings. New providers become available in
+the model picker immediately. Edits to an existing provider apply at the next
+launch, and existing model names are retained so saved Agent selections resolve.
+
+The external model file remains available for host-managed offerings. To use it,
+pass `--model-config /path/to/models.json` or set `EN_MODEL_CONFIG`. Each endpoint
+can name its service, MAC, wake timeout, and inference limit.
+
+```json
+{
+  "version": 1,
+  "vendors": [{
+    "id": "lan",
+    "label": "Local inference",
+    "endpoints": [{
+      "id": "gpu-one",
+      "address": "http://gpu-one.lan:8115",
+      "surface": "chat_completions",
+      "authentication": "none",
+      "wake_on_lan": "02:00:00:00:00:11",
+      "wake_timeout_seconds": 120,
+      "inference_concurrency": 2,
+      "models": [{
+        "id": "coder", "name": "actual-wire-model", "label": "Coder",
+        "features": {"stream": true}
+      }]
+    }, {
+      "id": "gpu-two",
+      "address": "http://gpu-two.lan:11434",
+      "surface": "chat_completions",
+      "authentication": "none",
+      "wake_on_lan": "02:00:00:00:00:22",
+      "inference_concurrency": 1,
+      "models": [{
+        "id": "coder", "name": "actual-wire-model", "label": "Coder",
+        "features": {"stream": true}
+      }]
+    }]
+  }]
+}
+```
+
+Replace the sample addresses, MACs and wire model names with your providers'
+values. Wake-on-LAN waits up to 90 seconds by default. The optional
+`wake_timeout_seconds` accepts 1 through 600. An endpoint without
+`wake_on_lan` skips wake checks.
+
+Select an Agent, then select that Agent's model in the header. Local models include
+their provider name or endpoint ID. Each Agent saves its exact selection and uses
+it on its next turn.
+Keep the vendor, endpoint and model IDs stable across restarts. Opening the
+picker or selecting a model does not wake a provider. The first inference
+request that finds its TCP listener closed sends the wake packet.
+
+## Limit local inference concurrency
+
+Pass `--llm-concurrency 1` or set `EN_LLM_CONCURRENCY=1` to let one request at a
+time use the HTTP origin specified by `--base-url` or `LLM_BASE_URL`. Set it to
+2 to allow two. The flag overrides the environment variable. An Ensemble process shares the limit
+across Agents and subagents, even when they use different models or paths on that
+origin. The Local providers form and `inference_concurrency` in a model document
+can set limits independently for each origin. Use the same limit wherever an origin has an explicit limit,
+including the launch flag. Distinct origins can run inference concurrently.
+The limit applies within one Ensemble process.
+
+Only inference occupies a slot, through the end of the response stream. An
+Agent releases the slot before executing tools and queues again when it is
+ready for another model response. Tools from different Agents can keep running
+while the model serves its next request.
+
 ## Process usage and cache diagnostics
 
 The header's COST is a process-local token-price estimate; ALL/CACHE are the

@@ -2,11 +2,9 @@ namespace Ensemble;
 
 public sealed partial class Engine
 {
-    // Whether this route may be asked to stream its reply. A curated row answers
-    // first, in both directions: a model documented to buffer is never asked, and a
-    // documented streamer is never made to prove it again. An unlisted model is
-    // nobody's knowledge but the endpoint's, so it is asked once and the answer is
-    // remembered; an operator's explicit no-stream always wins over both.
+    // An explicit delivery override takes precedence. Configured offerings use
+    // their declared capability, and legacy unlisted routes learn from the
+    // endpoint's response.
     private static readonly object streamGate = new();
     private static readonly Dictionary<string, (bool Streams, DateTimeOffset At)> observedStreams = new(StringComparer.Ordinal);
     private static readonly TimeSpan streamNegativeLifetime = TimeSpan.FromMinutes(10);
@@ -16,6 +14,10 @@ public sealed partial class Engine
         if (config.DisableStreaming)
         {
             return false;
+        }
+        if (config.Offering is not null)
+        {
+            return config.Features.Stream;
         }
         if (LookupModel(config.Vendor, config.Model, out var features))
         {
@@ -32,12 +34,10 @@ public sealed partial class Engine
         return true;
     }
 
-    // What the endpoint actually did with the last request that asked. Only an
-    // unlisted model is recorded: a curated row is application knowledge and no
-    // single exchange may overrule it.
+    // Remember what a legacy unlisted route actually returned.
     internal static void RecordStream(Configuration config, bool streamed)
     {
-        if (config.DisableStreaming || LookupModel(config.Vendor, config.Model, out _))
+        if (config.DisableStreaming || config.Offering is not null || LookupModel(config.Vendor, config.Model, out _))
         {
             return;
         }
@@ -47,11 +47,8 @@ public sealed partial class Engine
         }
     }
 
-    // Surface belongs to the key: the same model over two dialects takes different
-    // request shapes, so one answer is not evidence about the other. So does the
-    // offering: two bindings at one address are distinct routes, and what one of
-    // them did with the flag says nothing about what the other will do.
+    // Surface belongs to the key because dialects use different request shapes.
     private static string StreamKey(Configuration config)
         => config.Vendor + "\0" + config.Surface + "\0" + config.BaseUrl.TrimEnd('/') + "\0"
-            + config.Model + "\0" + config.Offering?.EndpointID;
+            + config.Model;
 }

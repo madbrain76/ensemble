@@ -359,6 +359,13 @@ installed MiMo offering from these owned fixtures.
 
 ### Host-owned model configuration
 
+The standalone GUI offers **Settings → AI → Local providers** for adding
+unauthenticated local services. Saving a new provider durably records its URL,
+API format, wake settings, concurrency and model names in global settings before
+publishing its choices. Existing entries keep the running route until restart.
+Stable provider IDs and model-name-derived IDs let saved Agents find their
+exact routes on the next launch. The settings operation sends no inference request.
+
 The host, not the model picker, controls endpoint and authentication configuration.
 Load its strict document before constructing Agents or restoring the fleet. GUI
 selection uses only the resulting approved graph. Do not put credential values or
@@ -367,13 +374,30 @@ already constructed by the host under the same Ensemble root.
 
 `Ensemble.LoadModelConfiguration` accepts at most 1 MiB of strict UTF-8 JSON. Version 1
 has `version` and `vendors`; each vendor has `id`, `label` and `endpoints`. An endpoint
-has `id`, `address`, `surface`, `authentication` and `models`. Surface spellings are
+has `id`, `address`, `surface`, `authentication` and `models`, with optional
+`wake_on_lan`, `wake_timeout_seconds` and `inference_concurrency`. Surface spellings are
 `messages`, `chat_completions`, `responses` and `generate_content`. Each model has
 `id`, `name`, `label` and `features`, with optional `serving_context_tokens`
 and `request_policy`.
 Features require an explicit `stream` boolean. Optional media and reasoning lists,
 context capacity and policy flags default conservatively, not from name guesses.
 Advertised `context_window` and serving capacity remain separate token values.
+
+A local endpoint can name its own Wake-on-LAN MAC and a boot window of 1 through
+600 seconds. The window defaults to 90 seconds and requires a MAC when explicitly
+configured. Copy those settings from the selected endpoint into the immutable
+request configuration. The wake probe uses that endpoint's TCP listener, so an
+Agent that switches machines uses the new destination and MAC. The header and
+peer picker show wake-enabled offerings with their endpoint IDs, including when
+two providers have the same wire model. Their exact identities are saved per Agent.
+
+An explicit positive `inference_concurrency` configures a process-wide limit for
+one HTTP origin. All paths and Agent requests on that origin share a semaphore
+through response parsing. Distinct origins have independent semaphores. Explicit
+limits for the same origin must agree, including a limit supplied by the launch
+flag. Publish the limits only after the entire model document is accepted. Keep
+the origin's limit for the lifetime of the process so removing an offering cannot
+replace a semaphore that an in-flight request still holds.
 
 The optional `request_policy` object accepts boolean `disable_streaming`,
 `require_tool_explanation`, `deferred_tools`, `stub_tool_results` and
@@ -449,7 +473,7 @@ offering subsequently uses the normal configured-model projection.
 
 When the launch binding exists, the host reserves vendor `host-launch`, endpoint
 `launch` and model `launch` for the explicit **Return to launch** choice. It uses
-the actual launch endpoint, binding, features and immutable request policy. A file
+the actual launch endpoint, binding, features, wake settings and immutable request policy. A file
 cannot replace that reserved vendor. A keyless API launch has no return offering;
 it does not acquire an unauthenticated substitute. Initial selection is still
 legacy. Explicit return uses the new qualified identity, so old opaque legacy

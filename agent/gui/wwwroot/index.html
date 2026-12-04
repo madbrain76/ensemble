@@ -45,7 +45,7 @@
 </defs></svg>
 
 <header id="status-bar" aria-label="Agent status and controls">
- <div class="header-scroll"><div class="header-row">
+ <div class="header-row">
  <div class="header-start"><img class="brand-mark" src="./artwork/ensemble-128.png" width="128" height="120" alt="Ensemble">
  <div class="run-state"><span id="connection" role="status">Connecting</span><span id="state">unknown</span></div>
  <span id="header-goal" role="status" aria-label="Goal configuration">Goal …</span></div>
@@ -62,7 +62,7 @@
  <button class="btn btn-quiet icon-button" id="capture-page" type="button" aria-label="Capture this page" title="Capture this page" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h4l2-3h4l2 3h4v15H4Z"/><circle cx="12" cy="13" r="4"/></svg></button>
  <button class="btn btn-quiet icon-button" id="settings-open" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-dialog" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 3-.6 2.2-2 .9-2-.7-2 3.4 1.5 1.5v2.4L3 14.2l2 3.4 2-.7 2 .9.5 2.2h4.9l.6-2.2 2-.9 2 .7 2-3.4-1.5-1.5v-2.4L21 8.8l-2-3.4-2 .7-2-.9L14.5 3Z"/><circle cx="12" cy="11.5" r="3"/></svg></button></div>
 
- </div></div></div>
+ </div></div>
 </header>
 <nav id="pane-navigation" aria-label="Workspace panes">
  <button class="pane-tab" type="button" data-pane="agents" aria-pressed="false" aria-label="Agents">Agents</button>
@@ -165,9 +165,25 @@
  <div class="tab-content settings-body" id="settings-panel">
 <section class="tab-pane active show" id="settings-ai-panel" role="tabpanel" aria-labelledby="settings-ai-tab" tabindex="0">
 <section class="settings-section" aria-labelledby="ai-heading"><h2 id="ai-heading">Selected Agent’s AI settings</h2><p id="model-help">The header selects a model between turns. Its saved selection survives restart. Choose default funding below; changing a default does not retarget running Agents. Select the model again to apply the new default.</p>
- <fieldset><legend>Default model funding</legend><p>Each model appears once. Choose which configured funding source to use for future model selections. Changes save automatically.</p>
+ <fieldset><legend>Default model funding</legend><p>Choose the funding source for future model selections. Changes save automatically.</p>
  <div id="funding-choices"></div><p id="funding-status" role="status"></p>
  <button class="btn btn-quiet" id="funding-refresh" type="button">Refresh funding</button></fieldset>
+ <fieldset id="local-provider-settings" hidden><legend>Local providers</legend>
+  <label for="local-provider-choice">Provider</label>
+  <select class="form-select" id="local-provider-choice"></select>
+  <form id="local-provider-form">
+   <label>Provider name <input class="form-control" name="label" maxlength="256" required></label>
+   <label>Base URL <input class="form-control" name="address" type="url" maxlength="2048" placeholder="http://gpu-host:11434" required></label>
+   <label>API format <select class="form-select" name="surface"><option value="chat_completions">Chat Completions</option><option value="responses">Responses</option></select></label>
+   <label>Wake-on-LAN MAC <input class="form-control" name="mac" maxlength="17" placeholder="Optional"></label>
+   <label>Wake timeout in seconds <input class="form-control" name="wakeTimeout" type="number" min="1" max="600" step="1" placeholder="90"></label>
+   <label>Concurrent inference requests <input class="form-control" name="concurrency" type="number" min="1" max="2147483647" step="1" placeholder="Unlimited unless this origin has a limit"></label>
+   <label>Model names on the server, one per line <textarea class="form-control" name="models" rows="3" required></textarea></label>
+   <label><input class="form-check-input" name="stream" type="checkbox" checked> Models support streaming</label>
+   <button class="btn btn-outline-primary" type="submit">Save local provider</button>
+  </form>
+  <p id="local-provider-status" role="status"></p>
+ </fieldset>
  <label>Tool batches per turn <input class="form-control" id="max-tool-rounds" type="number" min="0" step="1" value="0"> (0 uses the default)</label>
  <label>Tool-result stubbing budget <input class="form-control" id="context-target-bytes" type="number" min="0" step="1000" value="400000"> UTF-8 bytes (0 = default, 400,000)</label>
 <fieldset id="working-context-settings"><legend>Per-model working context</legend>

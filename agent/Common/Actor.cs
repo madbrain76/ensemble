@@ -61,6 +61,10 @@ public sealed partial class Agent
     private readonly HashSet<TaskCompletionSource<string>> startupReplies = [];
     private readonly CancellationTokenSource controlCancellation = new();
     private Mail? active;
+    private long turnStarted;
+    private TimeSpan turnModelWait;
+    private TimeSpan turnToolWait;
+    private int turnToolCount;
     private bool paused;
     private bool stopping;
     private bool workerPending;
@@ -136,7 +140,7 @@ public sealed partial class Agent
         TaskCompletionSource<GoalStatus>? GoalReply = null, long GoalGeneration = 0,
         GoalReadFailure? GoalFailure = null, bool AutomaticGoal = false, TimeSpan? ObservationDuration = null,
         WorkingContextLimit? WorkingContextLimit = null, bool PersistWorkingContext = false,
-        Model? ConfiguredModel = null, string? DisplayName = null);
+        Model? ConfiguredModel = null, string? DisplayName = null, TimeSpan WorkDuration = default, long QueuedAt = 0);
 
     // Human session control, not a model tool. Reject busy/queued work; retain
     // conversation, Engine, meter, lens, provider, surface and funding route.

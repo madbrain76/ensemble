@@ -255,6 +255,11 @@ value on the way through that comparison.
 
 ## 6.6 Three vendors, three local translations
 
+For a local provider with expensive context swaps, the GUI launcher can cap
+inference at the launch HTTP origin with `--llm-concurrency 1` or `2`. Agents
+in the same application share the slots. A slot covers a single model exchange
+through response disposal. Tools can run while other Agents use those slots.
+
 | Vendor | Request selection | Stream interpretation |
 |---|---|---|
 | Anthropic | `stream: true` | Message start, block start/delta/stop, usage updates, message stop. |
@@ -273,6 +278,11 @@ and opaque blocks survive into the shared final decoder.
 Only choice zero belongs to this single-answer API. Tool indices identify
 calls even when several calls are interleaved. Names can also arrive in pieces;
 show them, but do not dispatch by a partially received name.
+
+Chat Completions can open `content` with an empty delta before sending
+thinking. Keep leading whitespace and wait for visible text before publishing
+the answer's first delta. Completed replies place thinking before the answer
+and keep the same part identities used by the live stream.
 
 Usage can arrive after the finish reason in a frame with no choices. Allow
 that accounting frame, but reject new choice content after completion.

@@ -114,7 +114,7 @@ func GradeLocalModels(c LocalModelGradeConfig) (report LocalModelReport, result 
 	if !found {
 		return report, fmt.Errorf("an installed .NET 10 SDK is required")
 	}
-	for _, name := range []string{"Program.cs", "ConfigurationChecks.cs", "PreferenceChecks.cs", "LifecycleChecks.cs", "RestartChecks.cs", "LocalModelsConsumer.csproj", "NuGet.Config"} {
+	for _, name := range []string{"Program.cs", "ConfigurationChecks.cs", "MultipleProvidersChecks.cs", "PreferenceChecks.cs", "LifecycleChecks.cs", "RestartChecks.cs", "LocalModelsConsumer.csproj", "NuGet.Config"} {
 		data, err := localModelFiles.ReadFile("testdata/local-models-consumer/" + name)
 		if err != nil {
 			return report, err
@@ -198,6 +198,8 @@ func localModelCheckNames() []string {
 	return append(names, "streamed-partial-has-no-execution-authority",
 		"configuration-load-preserves-launch", "configuration-real-binding-and-capacity",
 		"configuration-late-refusal-rolls-back", "child-inherits-real-offering",
+		"multi-provider-model-switch-keeps-agent-specific-wake-settings", "multi-provider-each-origin-enforces-its-limit",
+		"multi-provider-independent-origins-serve-concurrently", "multi-provider-shared-origin-routes-resume",
 		"child-registration-identity-not-secret", "child-restores-exact-offering",
 		"child-restores-conversation-without-request", "model-loss-refuses-without-agent-destruction",
 		"child-missing-route-no-wire-name-fallback", "child-refusal-preserves-registration-no-request",

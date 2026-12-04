@@ -28,7 +28,13 @@ internal static partial class ModelConfigurationDocument
                 foreach (var endpoint in Rows(vendor.GetProperty("endpoints"), 64))
                 {
                     if (++endpointCount > 64) throw new InvalidDataException("Too many configured endpoints.");
-                    Fields(endpoint, ["id", "address", "surface", "authentication", "models"]);
+                    Fields(endpoint, ["id", "address", "surface", "authentication", "models"],
+                        ["wake_on_lan", "wake_timeout_seconds", "inference_concurrency"]);
+                    string wake = endpoint.TryGetProperty("wake_on_lan", out _)
+                        ? Text(endpoint, "wake_on_lan") : "";
+                    int? wakeTimeout = PositiveInteger(endpoint, "wake_timeout_seconds");
+                    if (wakeTimeout is not null && wake.Length == 0)
+                        throw new InvalidDataException("A wake timeout requires wake_on_lan.");
                     Surface surface = Text(endpoint, "surface") switch
                     {
                         "messages" => Surface.Messages,
@@ -48,7 +54,9 @@ internal static partial class ModelConfigurationDocument
                             model.TryGetProperty("request_policy", out var requestPolicy) ? Policy(requestPolicy) : null));
                     }
                     endpoints.Add(new ModelEndpointDefinition(Text(endpoint, "id"), Text(endpoint, "address"),
-                        surface, Text(endpoint, "authentication"), models.ToImmutable()));
+                        surface, Text(endpoint, "authentication"), wake,
+                        wakeTimeout ?? Configuration.DefaultWakeTimeoutSeconds,
+                        PositiveInteger(endpoint, "inference_concurrency"), models.ToImmutable()));
                 }
                 vendors.Add(new ModelVendorDefinition(Text(vendor, "id"), Text(vendor, "label"),
                     endpoints.ToImmutable()));
@@ -104,6 +112,14 @@ internal static partial class ModelConfigurationDocument
             if (!value.TryGetProperty(name, out var field) || field.ValueKind == JsonValueKind.Null) return null;
             if (field.ValueKind != JsonValueKind.Number || !field.TryGetInt64(out long count) || count <= 0)
                 throw new InvalidDataException("Token count must be positive whole tokens or null.");
+            return count;
+        }
+
+        static int? PositiveInteger(JsonElement value, string name)
+        {
+            if (!value.TryGetProperty(name, out var field)) return null;
+            if (field.ValueKind != JsonValueKind.Number || !field.TryGetInt32(out int count) || count <= 0)
+                throw new InvalidDataException($"{name} must be a positive whole number.");
             return count;
         }
 

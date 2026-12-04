@@ -154,6 +154,12 @@ public sealed partial class ModelEndpoint
 {
     public partial ModelEndpoint(ModelVendor parent, string id, string address, Surface surface,
         ModelAuthentication authentication)
+        : this(parent, id, address, surface, authentication, "")
+    {
+    }
+
+    public partial ModelEndpoint(ModelVendor parent, string id, string address, Surface surface,
+        ModelAuthentication authentication, string wakeOnLanMac, int wakeTimeoutSeconds)
     {
         ArgumentNullException.ThrowIfNull(parent);
         ModelVendor.ValidateID(id);
@@ -161,15 +167,11 @@ public sealed partial class ModelEndpoint
         {
             throw new ArgumentException("Unknown model endpoint surface.");
         }
-        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri)
-            || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0
-            || uri.Query.Length != 0 || uri.Fragment.Length != 0)
-        {
-            throw new ArgumentException("Model endpoints require an HTTP(S) service address without credentials, query or fragment.");
-        }
         ID = id;
-        Address = uri;
+        Address = ParseAddress(address);
         Surface = surface;
+        WakeOnLanMac = Configuration.ValidateWakeSettings(wakeOnLanMac, wakeTimeoutSeconds);
+        WakeTimeoutSeconds = wakeTimeoutSeconds;
         graphGate = parent.graphGate;
         ArgumentNullException.ThrowIfNull(authentication);
         if (!ReferenceEquals(authentication.graphGate, graphGate))
@@ -191,6 +193,17 @@ public sealed partial class ModelEndpoint
                 throw;
             }
         }
+    }
+
+    internal static partial Uri ParseAddress(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri)
+            || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0
+            || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+        {
+            throw new ArgumentException("Model endpoints require an HTTP(S) service address without credentials, query or fragment.");
+        }
+        return uri;
     }
 
     public partial ModelVendor Parent()

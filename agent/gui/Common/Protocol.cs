@@ -68,6 +68,8 @@ public static partial class Gui
     private static partial JsonObject WorkingContextFrame(Agent agent);
     private static partial JsonArray PreferredModelChoices(Agent agent, ModelSelectionStatus selection);
     private static partial JsonArray FundingChoices(Agent agent);
+    private static partial void MapLocalProviders(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder routes,
+        GlobalSettings settings, Func<HttpContext, bool> guard, CancellationToken stopping);
     private static partial Model ResolvePreferredModel(Agent agent, System.Text.Json.JsonElement preference);
     // Replay and live durable delivery use this exact same projection.
     public static partial Projection Project(HistorySnapshot snapshot, string agentID);
