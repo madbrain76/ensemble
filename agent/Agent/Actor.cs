@@ -847,7 +847,7 @@ public sealed partial class Agent
             int byteTarget = ContextByteBudget();
             pendingResultStubs = configuration.StubsToolResults && byteTarget > 0
                 && !parsed.Events.Any(fact => fact.Kind == EventKind.ErrorOccurred)
-                ? SelectImmediateCuts(History().View(), responseID, byteTarget / 100)
+                ? SelectImmediateCuts(History().View(), responseID, ImmediateResultStubThresholdBytes)
                 : [];
             foreach (var fact in parsed.Events)
             {
@@ -1043,7 +1043,7 @@ public sealed partial class Agent
             }
             batches = 0;
             int policy = MaxToolRounds();
-            capturedToolLimit = policy == 0 ? 200 : policy;
+            capturedToolLimit = policy == 0 ? global::Ensemble.Configuration.DefaultToolRoundLimit : policy;
             if (active.Kind == MailKind.Submit && !active.Parts.IsDefaultOrEmpty)
             {
                 Record(new Event(EventKind.MessageReceived, actor: Actor.Human, parts: active.Parts));

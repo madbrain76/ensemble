@@ -179,7 +179,7 @@ public sealed partial class Configuration
         ApiKey = apiKey;
         ArgumentNullException.ThrowIfNull(primaryInstructions);
         PrimaryInstructions = primaryInstructions;
-        ToolRoundLimit = toolRoundLimit == 0 ? 200 : toolRoundLimit;
+        ToolRoundLimit = toolRoundLimit == 0 ? DefaultToolRoundLimit : toolRoundLimit;
         RequireToolExplanation = requireToolExplanation || features.RequireToolExplanation;
         DisableStreaming = disableStreaming;
         Streams = Engine.ParseStream(stream);

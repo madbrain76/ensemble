@@ -5373,9 +5373,25 @@ has something real to talk to. A command that emits more than a megabyte
 | `sendinput` | 10 | pattern wakes on the prompt and not the echo; input reaches the process; its reply comes back; clean exit recorded |
 | `debugger` | 5 | the fake drives `dlv` to a breakpoint and reads `42` |
 | `killjob` | 10 | `job_killed{reason kill_job, status killed}`; the post-kill wait is told `killed`, never `done` or an exit code; a 30 s waiter returns early; the pid is dead |
-| `bigoutput` | 15 | full output on disk with first and last line; inline within the cap, naming locator and exact total; `max_output_bytes 2048` honored; `read_file` of a 1 MiB file truncated the same way, at dispatch |
+| `bigoutput` | 15 | shell output retained in full with first/last sentinels and capped delivery, including the 2,048-byte override; file reads retain their bounded numbered result, honor the omitted 16 KiB budget and an explicit larger budget, and recover ranges from the original source |
 | `toollimits` | 10 | `tool_limits` is not a job; applies to the next call; one-shot; pattern form wakes; the call's explicit argument wins |
 | `shutdown` | 5 | a job still running when the model stops is killed at exit and `job_killed{reason shutdown, status killed}` is logged |
+
+The `bigoutput` file-read comparisons are retained behavioral checks. The Job
+artifact must equal the successful numbered read result, byte for byte, and its
+byte count must describe that result—not the raw source file. With no explicit
+budget, the large fixture must return consecutive complete source lines starting
+at line 1, followed by one bracketed continuation notice containing
+`start_line=N`; N is the first unread source line. Numbering and notice together
+must fit 16,384 UTF-8 bytes. The notice occupies one line (a final newline is
+permitted); source lines use `N: text` and LF exactly. The explicit 40,000-byte
+read of lines 1–400 must return that entire numbered range, which exceeds the
+default budget. A separate read of original-source lines 301–310 must retain
+those source numbers. The grader checks the default notice's next-line value;
+the separate range check exercises recovery addressing, not an automatic loop
+that follows the returned cursor. Do not strip numbering to compare artifacts,
+or recover source through an already-numbered Job file. Shell output retains its
+separate full-capture-and-capped-delivery checks.
 
 These retained jobs checks sum to 100. The merged chapter separately grades
 the public boundary for 60 points:
@@ -5470,7 +5486,9 @@ those architectural properties. Keep the source findings alongside the runtime
 results; do not label a printed log line proof of ownership.
 
 The non-shell controls matter: removing the `read_file` legs from `jobmodel`
-and `bigoutput` lets a shell-only implementation score 100. Uniform supervision
+and `bigoutput` lets a shell-only implementation score 100. File reads still own
+their source selection: uniform Job supervision does not turn a bounded read
+into an unlimited copy of its source file. Uniform supervision
 must be tested with tools that do not look like processes.
 
 ### What would still pass if I deleted this?
@@ -6110,7 +6128,7 @@ and detaches the graph.
 ### Limits and lifetime
 
 A positive `ToolRoundLimit` permits that many tool **batches** per human turn.
-Zero selects the named default of 200; a negative value disables the cap. After
+Zero selects the named default of 500; a negative value disables the cap. After
 the last permitted batch, the model may consume its results and answer. If it
 requests another batch, execute none of it, pair every call as not executed, and
 return a distinguishable limit error. Do not edit signed assistant content or
@@ -7805,7 +7823,7 @@ nonnegative values. This distinction preserves the older constructor contract
 without making negative numbers a new public preference.
 
 At turn start, the actor reads the current policy and resolves zero to the
-default 200 batches. Keep that captured value until the turn ends. A queued turn
+default 500 batches. Keep that captured value until the turn ends. A queued turn
 captures when it actually starts, not when the prompt first arrives. A hint that
 continues an active turn does not create a new budget.
 
@@ -7860,7 +7878,7 @@ shortcut controls never patch shared fields.
 | `tts_speed` | `1.0` | finite number, clamped to 0.25–4.0 |
 | `font_size` | `18` | 32-bit integer, clamped to 12–32 pixels |
 | `pause_while_speaking` | `true` | JSON Boolean |
-| `max_tool_rounds` | `0` | nonnegative 32-bit integer; zero means auto/200 |
+| `max_tool_rounds` | `0` | nonnegative 32-bit integer; zero means auto/500 |
 
 Wrong types, invalid enum values, negative budgets, out-of-range integer
 representations, and unknown fields leave their prior values unchanged. A patch
@@ -8331,7 +8349,10 @@ errors. Quoted scalars, flow arrays, and multiline YAML values are not part of
 the contract. The first closing `---` ends front matter; later separators remain
 literal body text. Empty lines and comment lines in front matter are ignored.
 
-Catalog syntax is checked at construction. Activation validates the chosen
+Catalog syntax is checked at construction. An unreadable or malformed individual
+manual is logged with its path and cause and omitted from discovery; a draft skill
+must not disable unrelated conversation. The parser itself remains strict.
+Activation validates the chosen
 closure: missing dependencies, cycles, wrong primary placement, invalid offered
 names/types, or unknown handlers refuse the operation. Only `loadable`-typed
 manuals can be requested independently; a dependency loads through its owner.
@@ -8339,8 +8360,9 @@ manuals can be requested independently; a dependency loads through its owner.
 ### Discovery is not activation
 
 An unrestricted Agent refreshes the host-selected skill directory before a new
-model request and before loading. Parse a complete candidate catalog, rejecting
-malformed files and duplicate names before replacing anything. Preserve both the
+model request and before loading. Parse a complete candidate catalog, logging and
+skipping malformed files. Duplicate names still refuse the candidate rather than
+choosing authority by filesystem order. Preserve both the
 recorded text and template relationships of active manuals, including pending
 unloads. An edited or deleted file cannot silently rewrite an activation.
 
@@ -8560,7 +8582,9 @@ small primary `read_file` and an offered writer skill `write_file`, with a
 
 Add a valid skill after unrestricted Agent construction: its description must
 appear in the next actual provider request, and ordinary dispatch must load it.
-Test malformed and duplicate catalog refusal followed by recovery, unchanged
+Test startup and actual provider requests with a malformed unrelated manual:
+diagnostics identify it, discovery excludes it, and valid skills still work.
+Test duplicate catalog refusal followed by recovery, unchanged
 active manuals after source edits, and sandbox graph authorization through an
 inactive intermediate manual. An unrelated sandbox skill must refuse. These
 current discovery checks extend the preserved endpoint; its historical grader
@@ -9839,7 +9863,7 @@ The breakfast story, byte measurements, and compaction experiments described her
 ## TL;DR: what you build
 
 1. **One owner for each decision.** Agent selects reductions at safe actor boundaries; History applies recorded facts; Engine renders the resulting Context. A worker never trims History or decides when another model request may start.
-2. **Retention is a decision, not a hidden size cap.** The default target is 400,000 bytes; opt-in immediate stubbing uses T/100. There is no later T/8 result band or T/16 call/stub band that overrides a retained batch. A large result deliberately kept for discussion remains available until an explicit reduction such as handoff.
+2. **Retention is a decision, not a hidden size cap.** The default target is 400,000 bytes; opt-in immediate stubbing uses a separate 2,048-byte cutoff. There is no later T/8 result band or T/16 call/stub band that overrides a retained batch. A large result deliberately kept for discussion remains available until an explicit reduction such as handoff.
 3. **An explicit keep-or-stub option.** For opted-in configurations, a large result is considered once after a successful request presents it. The model may call `keep_tool_results` in the consuming response. Ordinary models do not acquire this policy from a guessed name.
 4. **A real checkpoint kind.** `micro_handoff` records an ordinary result and then `HandoffRecorded`. The reducer removes tool traffic and private replay material, replaces older active handoff notes, and preserves visible dialogue and manuals.
 5. **Immediate revocation, retained instructions.** Pending skill unload removes authority, including deferred references and automatic snapshots. Its manual remains in SYSTEM. Retiring that manual is not this chapter's job.
@@ -9954,7 +9978,7 @@ Some sessions benefit from more aggressive treatment of a large result after its
 
 The concrete `keep_tool_results` control is installed and granted for this option. It takes no policy arguments. A successful model-dispatched call vetoes the immediate cuts staged for that consuming response. A same-named custom tool is not the control. Invalid arguments, a failed call or an undispatched interrupted call do not count as keeping.
 
-Selection occurs against the Context that was presented, before recording the consuming response. Results larger than T/100 are candidates. The actor holds only temporary proposed cuts while that response's tool batch completes. Successful keep discards those proposals; otherwise the actor records the cuts after all companion outcomes are durable.
+Selection occurs against the Context that was presented, before recording the consuming response. Results whose serialized UTF-8 representation exceeds 2,048 bytes are candidates; equality is retained. This cutoff is independent of the context budget, avoiding accumulation of small disposable results without replacing tiny receipts for negligible savings. The actor holds only temporary proposed cuts while that response's tool batch completes. Successful keep discards those proposals; otherwise the actor records the cuts after all companion outcomes are durable.
 
 Every completed assistant response has a canonical entry, even an empty response. That entry closes the prior batch's once-only decision boundary. A later text-only turn or snapshot-only restart must not reconsider a batch that was kept. This uses the existing conversation structure rather than a persistent batch registry.
 
@@ -22752,6 +22776,107 @@ probe and automated checks.
 The lesson is to preserve optionality across the entire transport. Descriptions
 and runtime defaults cannot compensate for a model-facing schema that requires
 the argument.
+
+
+### The Chapter 4 gate must grade tool output, not source backups
+
+A GitHub report against `36eb7ab` identified conflicting Chapter 4 expectations.
+The `bigoutput` check required a file-read Job artifact to equal the raw source,
+while `jobmodel` required retained tool output. Once Chapter 3 added source-line
+numbers, those were different byte sequences. The fixtures could technically be
+satisfied by inconsistent special cases, but they did not teach one coherent
+contract. The large read also supplied `max_bytes:2000000`, bypassing the default
+it claimed to test. Reading an already-numbered artifact for source recovery
+added another numbering layer.
+
+The newer single-budget reader made the stale gate more consequential:
+`max_bytes` was removed, and the successful read itself contains a bounded,
+complete-line prefix with a continuation into the original source. A Job retains
+that full tool result, not an unlimited source backup. The repair keeps the shell
+flood and small delivery-cap checks unchanged, replaces the raw file comparison
+with numbered result/artifact equality, omits the read budget in the default
+case, adds a 40,000-byte read of lines 1–400, and separately checks original-source
+lines 301–310. The default continuation must identify the next unread line;
+the fixed range call tests source addressing rather than dynamically following
+that notice. Chapter 4 now publishes these exact comparisons and distinguishes
+uniform Job ownership from tool-specific source selection.
+
+Independent Go evidence fixtures exercise the entire `bigoutput` check: valid
+numbered results pass; raw artifacts, ignored default and explicit budgets,
+wrong continuation, partial source lines, double numbering, mismatched artifacts,
+truncated shell capture and ignored small shell caps fail for their intended
+reasons. Building these fixtures first exposed incorrect event wrappers and a
+restored shell call with the wrong callback; those were corrected rather than
+weakening the shell checks. The partial-line mutation also exposed an overly
+permissive notice check, corrected to require a standalone bracketed notice.
+The ten evidence cases and a harness-argument regression pass. An uncached
+`go test` passes `internal/grade`, `internal/gradeedition3`, and
+`cmd/grade-edition3`; `cmd/grade-edition2` compiles and contains no tests. The
+harness regression ensures the default call omits both byte-budget arguments
+and the larger call uses only `max_output_bytes`. These are retained behavioral
+tests. They do not certify the reporter's Python implementation or
+claim a fresh full reconstruction passed. Frozen edition archives are unchanged.
+
+The lesson is that a retained Job output is evidence of what its tool produced,
+not necessarily a copy of what the tool inspected. A contract change must reach
+the published gate and its default-path fixtures, not just the runtime tests.
+
+
+### A malformed optional skill must not disable its own repair
+
+While updating the codebook workflow skills, Cadence introduced a malformed
+`knowledge-patch` manual: its header omitted `type: loadable` and used
+`depends: [coding, visible-reasoning]` instead of the supported whitespace-separated
+`depends: coding visible-reasoning`. The author assumed general YAML syntax
+rather than validating the actual skill grammar. Catalog discovery parsed every
+manual before admitting an ordinary request; one parsing exception escaped that
+pass and prevented unrelated conversation. Bill had to use Codex to repair
+Ensemble. An editable extension had disabled the interaction needed to repair it.
+
+Codex's correction centralizes catalog reading in `ReadCatalog`. Discovery and
+initial activation use the same reader. A malformed or unreadable individual
+manual is diagnosed and excluded from the discovered catalog rather than aborting
+the whole pass. The parser remains strict: invalid declarations do not acquire
+instructions or tools. Previously active skills retain their admitted snapshots,
+including their instruction bodies; editing a file does not silently replace an
+active manual. Working skills remain discoverable and loadable, allowing an
+Agent with appropriate existing grants to inspect and repair the bad file.
+
+This is fault isolation, not permission fallback. Duplicate skill names and
+missing required startup dependencies still refuse activation. The repair does
+not invent a privileged recovery skill, bypass dependency validation, or grant
+file access merely because something failed. Recovery from a broken required
+startup skill remains a separate design problem. Nor does saving a corrected
+manual prove that its instructions have been activated in a live conversation.
+
+In the next edition, teach this boundary when Chapter 9 first constructs skill
+discovery, not as a later rescue patch. Separate strict parsing of one manual
+from catalog enumeration, handle individual file failures at that boundary, and
+preserve actionable diagnostics without invalidating unrelated entries. Use the
+same catalog reader for startup and live discovery so their behavior cannot
+drift. Validate authored headers with the actual host grammar before placing
+them in the live skills directory; matching two copies of an invalid file is not
+validation.
+
+Introduce regression exercises alongside that construction: start an otherwise
+valid Agent with a malformed unrelated manual present; introduce a malformed
+manual during a live session; verify diagnostics and exclusion of that manual;
+load an unrelated working skill; and verify that an already-active manual keeps
+its original body. Retain negative checks for required dependencies and duplicate
+names rather than weakening them to make recovery appear universal.
+
+The repair and regression tests are committed as `5a477c14`. Cadence verified all
+eight focused skill-test groups from the repository root. An initial invocation
+from `agent/` failed three existing path-dependent tests because it resolved
+`agent/Skills` from the wrong working directory; the corrected invocation passed.
+This evidence is not a full application-suite run or a fresh reconstruction, and
+Cadence did not install or restart Ensemble. Chapter 9 already contains the
+fault-isolation rule; this crossover record preserves the incident, its cause,
+and the remaining recovery boundary for the next execution.
+
+The lesson is that editable extensions must fail individually while preserving
+unrelated working capabilities. Strict validation and repairability reinforce
+each other when the failure boundary is chosen correctly.
 
 ---
 

@@ -1985,3 +1985,104 @@ probe and automated checks.
 The lesson is to preserve optionality across the entire transport. Descriptions
 and runtime defaults cannot compensate for a model-facing schema that requires
 the argument.
+
+
+### The Chapter 4 gate must grade tool output, not source backups
+
+A GitHub report against `36eb7ab` identified conflicting Chapter 4 expectations.
+The `bigoutput` check required a file-read Job artifact to equal the raw source,
+while `jobmodel` required retained tool output. Once Chapter 3 added source-line
+numbers, those were different byte sequences. The fixtures could technically be
+satisfied by inconsistent special cases, but they did not teach one coherent
+contract. The large read also supplied `max_bytes:2000000`, bypassing the default
+it claimed to test. Reading an already-numbered artifact for source recovery
+added another numbering layer.
+
+The newer single-budget reader made the stale gate more consequential:
+`max_bytes` was removed, and the successful read itself contains a bounded,
+complete-line prefix with a continuation into the original source. A Job retains
+that full tool result, not an unlimited source backup. The repair keeps the shell
+flood and small delivery-cap checks unchanged, replaces the raw file comparison
+with numbered result/artifact equality, omits the read budget in the default
+case, adds a 40,000-byte read of lines 1–400, and separately checks original-source
+lines 301–310. The default continuation must identify the next unread line;
+the fixed range call tests source addressing rather than dynamically following
+that notice. Chapter 4 now publishes these exact comparisons and distinguishes
+uniform Job ownership from tool-specific source selection.
+
+Independent Go evidence fixtures exercise the entire `bigoutput` check: valid
+numbered results pass; raw artifacts, ignored default and explicit budgets,
+wrong continuation, partial source lines, double numbering, mismatched artifacts,
+truncated shell capture and ignored small shell caps fail for their intended
+reasons. Building these fixtures first exposed incorrect event wrappers and a
+restored shell call with the wrong callback; those were corrected rather than
+weakening the shell checks. The partial-line mutation also exposed an overly
+permissive notice check, corrected to require a standalone bracketed notice.
+The ten evidence cases and a harness-argument regression pass. An uncached
+`go test` passes `internal/grade`, `internal/gradeedition3`, and
+`cmd/grade-edition3`; `cmd/grade-edition2` compiles and contains no tests. The
+harness regression ensures the default call omits both byte-budget arguments
+and the larger call uses only `max_output_bytes`. These are retained behavioral
+tests. They do not certify the reporter's Python implementation or
+claim a fresh full reconstruction passed. Frozen edition archives are unchanged.
+
+The lesson is that a retained Job output is evidence of what its tool produced,
+not necessarily a copy of what the tool inspected. A contract change must reach
+the published gate and its default-path fixtures, not just the runtime tests.
+
+
+### A malformed optional skill must not disable its own repair
+
+While updating the codebook workflow skills, Cadence introduced a malformed
+`knowledge-patch` manual: its header omitted `type: loadable` and used
+`depends: [coding, visible-reasoning]` instead of the supported whitespace-separated
+`depends: coding visible-reasoning`. The author assumed general YAML syntax
+rather than validating the actual skill grammar. Catalog discovery parsed every
+manual before admitting an ordinary request; one parsing exception escaped that
+pass and prevented unrelated conversation. Bill had to use Codex to repair
+Ensemble. An editable extension had disabled the interaction needed to repair it.
+
+Codex's correction centralizes catalog reading in `ReadCatalog`. Discovery and
+initial activation use the same reader. A malformed or unreadable individual
+manual is diagnosed and excluded from the discovered catalog rather than aborting
+the whole pass. The parser remains strict: invalid declarations do not acquire
+instructions or tools. Previously active skills retain their admitted snapshots,
+including their instruction bodies; editing a file does not silently replace an
+active manual. Working skills remain discoverable and loadable, allowing an
+Agent with appropriate existing grants to inspect and repair the bad file.
+
+This is fault isolation, not permission fallback. Duplicate skill names and
+missing required startup dependencies still refuse activation. The repair does
+not invent a privileged recovery skill, bypass dependency validation, or grant
+file access merely because something failed. Recovery from a broken required
+startup skill remains a separate design problem. Nor does saving a corrected
+manual prove that its instructions have been activated in a live conversation.
+
+In the next edition, teach this boundary when Chapter 9 first constructs skill
+discovery, not as a later rescue patch. Separate strict parsing of one manual
+from catalog enumeration, handle individual file failures at that boundary, and
+preserve actionable diagnostics without invalidating unrelated entries. Use the
+same catalog reader for startup and live discovery so their behavior cannot
+drift. Validate authored headers with the actual host grammar before placing
+them in the live skills directory; matching two copies of an invalid file is not
+validation.
+
+Introduce regression exercises alongside that construction: start an otherwise
+valid Agent with a malformed unrelated manual present; introduce a malformed
+manual during a live session; verify diagnostics and exclusion of that manual;
+load an unrelated working skill; and verify that an already-active manual keeps
+its original body. Retain negative checks for required dependencies and duplicate
+names rather than weakening them to make recovery appear universal.
+
+The repair and regression tests are committed as `5a477c14`. Cadence verified all
+eight focused skill-test groups from the repository root. An initial invocation
+from `agent/` failed three existing path-dependent tests because it resolved
+`agent/Skills` from the wrong working directory; the corrected invocation passed.
+This evidence is not a full application-suite run or a fresh reconstruction, and
+Cadence did not install or restart Ensemble. Chapter 9 already contains the
+fault-isolation rule; this crossover record preserves the incident, its cause,
+and the remaining recovery boundary for the next execution.
+
+The lesson is that editable extensions must fail individually while preserving
+unrelated working capabilities. Strict validation and repairability reinforce
+each other when the failure boundary is chosen correctly.
